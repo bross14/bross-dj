@@ -12,7 +12,7 @@
 // Son datos, nunca código: el CSS de un skin se limita a estilos (sin @import
 // ni url() externas) y los scripts usan el mini-DSL de acciones.
 
-import type { MidiMap } from "./midi";
+import { sanitizeMidiMap, type MidiMap } from "./midi";
 import type { MidiScript, UserPad } from "./userActions";
 import { tryParseScript } from "./actionScript";
 import { tryParseFilter } from "./filterDsl";
@@ -119,13 +119,7 @@ export function parsePackage(json: string): Addon {
     });
   }
   if (r.midiMap && typeof r.midiMap === "object") {
-    const map: MidiMap = {};
-    for (const [k, b] of Object.entries(r.midiMap)) {
-      if (b && (b.type === "note" || b.type === "cc") && Number.isInteger(b.channel) && Number.isInteger(b.number)) {
-        map[k] = { type: b.type, channel: b.channel & 15, number: b.number & 127 };
-      }
-    }
-    out.midiMap = map;
+    out.midiMap = sanitizeMidiMap(r.midiMap);
   }
   if (r.filters) {
     if (!Array.isArray(r.filters)) throw new AddonError("filters tiene que ser una lista");

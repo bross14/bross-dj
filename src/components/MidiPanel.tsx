@@ -1,5 +1,7 @@
 import { useState } from "react";
-import { MIDI_ACTIONS, bindingLabel, type MidiMap } from "../midi";
+import { JOG_ENCODINGS, MIDI_ACTIONS, bindingLabel, type JogEncoding, type MidiBinding, type MidiMap } from "../midi";
+import type { MidiProfile } from "../hooks/useMidiController";
+import { MidiWizard, type MidiLearnApi } from "./MidiWizard";
 import { SCRIPT_HELP, tryParseScript } from "../actionScript";
 import type { MidiScript } from "../userActions";
 
@@ -14,6 +16,11 @@ interface MidiPanelProps {
   scripts: MidiScript[];
   onScriptsChange: (s: MidiScript[]) => void;
   onTryScript: (script: string, deck: "A" | "B") => void;
+  profile: MidiProfile | null;
+  onUsePreset: () => void;
+  onPatch: (action: string, patch: Partial<MidiBinding>) => void;
+  learnApi: MidiLearnApi;
+  onPickOnScreen: () => void;
 }
 
 /** Pestaña de Ajustes: dispositivos conectados y asignación por aprendizaje. */
@@ -28,6 +35,11 @@ export function MidiPanel({
   scripts,
   onScriptsChange,
   onTryScript,
+  profile,
+  onUsePreset,
+  onPatch,
+  learnApi,
+  onPickOnScreen,
 }: MidiPanelProps) {
   const [draft, setDraft] = useState<MidiScript | null>(null);
   const draftState = draft ? tryParseScript(draft.script) : null;
@@ -43,6 +55,33 @@ export function MidiPanel({
           : "Este equipo no permite usar MIDI."}
         {assigned ? ` · ${assigned} controles asignados.` : ""}
       </p>
+      {profile?.preset ? (
+        <div className={`midi-profile${profile.offered ? " offer" : ""}`}>
+          <b>{profile.preset.name}</b>{" "}
+          {profile.offered
+            ? "detectada. Tenés un mapeo propio en uso; podés cambiar al de fábrica."
+            : profile.factory
+              ? "detectada: usando el mapeo de fábrica."
+              : "detectada: usando tu mapeo (modificado)."}
+          {profile.preset.notes ? <span className="settings-note"> {profile.preset.notes}</span> : null}
+          {!profile.factory ? (
+            <button
+              type="button"
+              className="settings-btn"
+              onClick={() => {
+                if (profile.offered || window.confirm(`¿Volver al mapeo de fábrica de ${profile.preset!.name}? Se pierden tus cambios.`)) onUsePreset();
+              }}
+            >
+              {profile.offered ? "Usar el de fábrica" : "Restaurar el de fábrica"}
+            </button>
+          ) : null}
+        </div>
+      ) : profile ? (
+        <p className="settings-note">
+          No hay mapeo de fábrica para «{profile.device}»: usá el asistente y queda guardado para esta consola.
+        </p>
+      ) : null}
+      <MidiWizard available={available} connected={devices.length > 0} map={map} api={learnApi} onPickOnScreen={onPickOnScreen} />
       {assigned ? (
         <button
           type="button"
@@ -179,6 +218,33 @@ export function MidiPanel({
                     >
                       {isLearning ? "Mové un control…" : bindingLabel(b)}
                     </button>
+                    {b && a.kind === "relative" && b.type === "cc" ? (
+                      <select
+                        className="midi-enc"
+                        value={b.enc ?? ""}
+                        title="Cómo manda el jog cada paso"
+                        aria-label={`Codificación de ${a.label}`}
+                        onChange={(e) => onPatch(a.id, { enc: (e.target.value || undefined) as JogEncoding | undefined })}
+                      >
+                        <option value="">Automática</option>
+                        {JOG_ENCODINGS.map((x) => (
+                          <option key={x.id} value={x.id}>
+                            {x.label}
+                          </option>
+                        ))}
+                      </select>
+                    ) : null}
+                    {b && a.kind === "absolute" ? (
+                      <button
+                        type="button"
+                        className={`midi-clear${b.inv ? " on" : ""}`}
+                        aria-pressed={!!b.inv}
+                        onClick={() => onPatch(a.id, { inv: b.inv ? undefined : true })}
+                        title={b.inv ? "Invertido: tocá para usar el sentido normal" : "Invertir el sentido del control"}
+                      >
+                        ⇅
+                      </button>
+                    ) : null}
                     {b ? (
                       <button type="button" className="midi-clear" onClick={() => onClear(a.id)} title="Quitar asignación">
                         ✕

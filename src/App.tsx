@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Toolbar } from "./components/Toolbar";
 import { Waveform } from "./components/Waveform";
 import { ScrollWave, type GridEdit } from "./components/ScrollWave";
@@ -57,6 +57,7 @@ import {
   type TransitionOverride,
 } from "./userActions";
 import { MidiPanel } from "./components/MidiPanel";
+import { MidiPicker, type MidiLearnApi } from "./components/MidiWizard";
 import type { MidiEvent } from "./midi";
 import { dispatchMidi, midiLedStates } from "./midiDispatch";
 import {
@@ -321,8 +322,34 @@ export default function App() {
     samplerVol: settings.audio.samplerVol,
   });
 
-  const { midiRef, midiOk, midiDevices, midiMap, midiLearning, midiActions, jogState, midiLearn, midiClear, midiClearAll, midiLoadMap } =
-    useMidiController();
+  const {
+    midiRef,
+    midiOk,
+    midiDevices,
+    midiMap,
+    midiLearning,
+    midiActions,
+    jogState,
+    midiProfile,
+    midiLearn,
+    midiClear,
+    midiClearAll,
+    midiLoadMap,
+    midiPatch,
+    midiUsePreset,
+    midiMonitor,
+  } = useMidiController(notify);
+  // elegir con el mouse el control de la pantalla que se va a asignar
+  const [midiPicking, setMidiPicking] = useState(false);
+  const midiLearnApi = useMemo<MidiLearnApi>(
+    () => ({
+      learn: midiLearn,
+      monitor: midiMonitor,
+      patch: midiPatch,
+      actionFor: (m) => midiRef.current?.actionFor(m) ?? null,
+    }),
+    [midiLearn, midiMonitor, midiPatch, midiRef],
+  );
 
   const { lineIn, lineInBpm, lineInLevel, toggleLineIn } = useLineIn({
     engine,
@@ -1774,6 +1801,17 @@ export default function App() {
           </div>
         ) : null}
       </div>
+      {midiPicking ? (
+        <MidiPicker
+          api={midiLearnApi}
+          onClose={() => setMidiPicking(false)}
+          onBackToSettings={() => {
+            setMidiPicking(false);
+            setSettingsTab("midi");
+            setSettingsOpen(true);
+          }}
+        />
+      ) : null}
       {settingsOpen ? (
         <Settings
           audio={settings.audio}
@@ -1804,6 +1842,15 @@ export default function App() {
                 }
               }}
               onTryScript={(script, deck) => runAction(script, deck)}
+              profile={midiProfile}
+              onUsePreset={midiUsePreset}
+              onPatch={midiPatch}
+              learnApi={midiLearnApi}
+              onPickOnScreen={() => {
+                midiLearn(null);
+                setSettingsOpen(false);
+                setMidiPicking(true);
+              }}
             />
           }
           library={<LibraryPanel onPull={handleSyncPull} trackCount={tracks.length} />}

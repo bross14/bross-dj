@@ -5459,3 +5459,132 @@ button.ttab.yt.sel {
   opacity: 0.45;
   cursor: default;
 }
+
+/* ── asistente MIDI ─────────────────────────────────────────────────── */
+.midi-wizard {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 10px 0 14px;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.02);
+}
+
+.midi-wizard h3 {
+  margin: 0;
+}
+
+.midi-wizard select {
+  min-width: 240px;
+}
+
+.wiz-prompt {
+  margin: 0;
+  font-size: 14px;
+  color: var(--text);
+}
+
+.wiz-progress {
+  height: 4px;
+  border-radius: 2px;
+  background: #2a2a2a;
+  overflow: hidden;
+}
+
+.wiz-progress span {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+  transition: width var(--motion-fast) var(--ease);
+}
+
+.midi-profile {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  margin: 8px 0;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--success);
+  border-radius: 4px;
+}
+
+.midi-profile.offer {
+  border-left-color: var(--warning);
+}
+
+.midi-enc {
+  max-width: 150px;
+  font-size: 11px;
+}
+
+.midi-clear.on {
+  color: var(--accent);
+  border-color: var(--accent);
+}
+
+/* elegir el control con el mouse: capa sobre toda la app */
+.midi-picklayer {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  cursor: crosshair;
+  background: rgba(0, 0, 0, 0.12);
+}
+
+.midi-pickbox {
+  position: fixed;
+  pointer-events: none;
+  border: 2px solid var(--accent);
+  border-radius: 4px;
+  box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.25);
+  transition: all 60ms linear;
+}
+
+.midi-pickbox.locked {
+  border-style: dashed;
+  animation: midi-pick-pulse 1s ease-in-out infinite;
+}
+
+.midi-pickbox span {
+  position: absolute;
+  left: 0;
+  bottom: calc(100% + 4px);
+  padding: 2px 6px;
+  border-radius: 3px;
+  background: #111111;
+  color: var(--text);
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+@keyframes midi-pick-pulse {
+  50% {
+    border-color: var(--text);
+  }
+}
+
+.midi-pickbar {
+  position: fixed;
+  left: 50%;
+  top: 12px;
+  z-index: 91;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: min(900px, calc(100vw - 24px));
+  padding: 8px 12px;
+  transform: translateX(-50%);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: #181818;
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.5);
+}
+
+.midi-picktext {
+  flex: 1;
+  color: var(--text);
+}
