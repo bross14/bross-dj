@@ -6,6 +6,73 @@ video, karaoke, MIDI y DVS. Código propio y abierto (licencia [MIT](LICENSE)).
 
 ![BROSS DJ](docs/captura.png)
 
+## Novedades
+
+### Las consolas se configuran solas
+
+Al enchufar una controladora conocida, el programa la reconoce por su nombre y
+carga su mapeo. No hace falta asignar nada a mano. Hay 32 modelos:
+
+- **Pioneer:** DDJ-FLX4, DDJ-400, DDJ-SB, DDJ-SB2, DDJ-SB3, DDJ-SX, DDJ-200,
+  CDJ-2000, CDJ-850, CDJ-350.
+- **Numark:** Mixtrack, Mixtrack Pro, Mixtrack (Pro) II, Mixtrack (Pro) 3,
+  Mixtrack Platinum, Mixtrack Platinum FX, Mixtrack Pro FX, NS4FX, NS6II,
+  NS7, N4, V7, Party Mix, DJ2Go, DJ2GO2 Touch, iDJ Live II, Mixstream Pro,
+  Omni Control, Total Control, Scratch.
+- **Hercules:** DJControl Inpulse 200 y 300.
+
+Los mapeos salen de las tablas MIDI de cada consola (las mismas que usan los
+mapeos públicos de [Mixxx](https://github.com/mixxxdj/mixxx)). Todavía no se
+probaron con cada equipo: si algún control no responde, se corrige con el
+asistente. Si cambiás algo, queda guardado para esa consola, y cuando quieras
+volvés al mapeo de fábrica con un botón. Cualquier otra controladora MIDI se
+configura con el asistente y la próxima vez carga sola.
+
+![Ajustes → Controladores MIDI con una DDJ-FLX4 detectada](docs/capturas/midi-panel.png)
+
+### Asistente de mapeo
+
+En Ajustes → Controladores MIDI:
+
+- **Mapear paso a paso:** te va pidiendo cada control ("girá el jog del deck
+  izquierdo hacia adelante"). Detecta solo cómo manda el jog (complemento a 2,
+  centrado en 64…), los faders de 14 bits y si un fader está al revés.
+- **Cambiar un control:** elegís la acción de una lista y movés el control.
+- **Elegir en la pantalla:** si no sabés cómo se llama la función, hacé clic
+  directamente en el botón, perilla o fader de la pantalla y después movés el
+  control de la consola.
+- **¿Qué hace este control?:** movés cualquier control y te dice qué tiene asignado.
+
+![Asistente en el paso del jog](docs/capturas/midi-asistente.png)
+
+![Elegir en la pantalla: se marca el control que está debajo del mouse](docs/capturas/midi-elegir-en-pantalla.png)
+
+### Los pads de la consola siguen a la pantalla
+
+Los pads de la controladora hacen lo que muestra la página de pads en la
+pantalla: HOT CUE, ROLL, LOOPS, SLICER, SAMPLER, STEMS o USER. Los botones de
+modo de la consola (HOT CUE, BEAT LOOP, SAMPLER…) cambian esa página, y las
+luces de los pads y de los botones de modo acompañan. Abajo, el botón BEAT LOOP
+de la consola pasó el deck A a LOOPS y el botón SAMPLER pasó el deck B a SAMPLER.
+
+![Pads del deck A en LOOPS y del deck B en SAMPLER, cambiados desde la consola](docs/capturas/consola-detectada.png)
+
+### Volumen de auriculares en el mezclador
+
+Una perilla con el ícono de auriculares, al lado de CUE MIX. Es el mismo
+volumen de Ajustes → Audio y se maneja también desde la consola (17 de los
+mapeos de fábrica ya la traen).
+
+![Perilla de auriculares junto a CUE MIX](docs/capturas/mezclador-auriculares.png)
+
+### Skin Gold
+
+En Ajustes → Interfaz → Skin: los pads, el play, los botones con luz, las
+insignias A/B y la luz que gira en los vinilos pasan a dorado. Las ondas y los
+vúmetros conservan sus colores.
+
+![Cabina con el skin Gold](docs/capturas/skin-gold.png)
+
 ## Descargar y probar
 
 1. Bajá el instalador `BROSS.DJ.Setup.0.1.0.exe` desde
@@ -32,7 +99,7 @@ estadísticas. Detalles y cómo comprobarlo en [SECURITY.md](SECURITY.md).
 | 5 | Plato | Con **VINYL** encendido, arrastrar hace scratch; apagado, empuja el tema para acomodarlo al beat. |
 | 6 | Pads | Con las flechas se cambia de modo: HOT CUE, ROLL, LOOPS, SLICER, SAMPLER, STEMS y USER. |
 | 7 | Transporte | **Play/pausa**, **CUE** y **SYNC** (iguala el tempo con el otro deck). |
-| 8 | Mixer | Ganancia, ecualizador (HI/MID/LOW), filtro, volumen de cada deck, auriculares (**CUE**), master y crossfader. |
+| 8 | Mixer | Ganancia, ecualizador (HI/MID/LOW), filtro, volumen de cada deck, auriculares (**CUE**, **CUE MIX** y la perilla con el ícono de auriculares para su volumen), master y crossfader. |
 | 9 | Efectos | Dos efectos por deck. La pestaña **ONDAS** muestra las dos ondas juntas. |
 | 10 | Navegador | Buscador, carpetas, listas, historial, cola del automix (**SIDE**), YouTube y Spotify. El botón de carpeta agrega tu música. |
 | 11 | Temas | Doble clic carga en el deck A y Mayús + doble clic en el B (también se puede arrastrar). Clic derecho edita el tema. |
@@ -119,7 +186,11 @@ src/i18n.ts, src/skins.ts idioma, skins y addons
 src/hooks/                automix, sampler, MIDI, grabación, historial, etiquetas
 src/components/           cabina: Toolbar, Waveform, Deck, Jog, Mixer, Browser, YouTube…
 src/automix.ts            planificación del automix (silencios, frases)
-src/midi.ts, midiDispatch.ts  controladores MIDI: aprendizaje, acciones y luces
+src/midi.ts, midiDispatch.ts  controladores MIDI: aprendizaje, jog, 14 bits, acciones y luces
+src/midiPresets.ts        consolas reconocidas por nombre (mapeos de fábrica)
+src/midiPresetData.ts     mapeos convertidos de Mixxx y revisados a mano
+src/midiWizard.ts         pasos del asistente de mapeo
+src/padPages.ts           qué hace cada pad en cada página (pantalla y consola)
 tests/                    Vitest
 build/icon.png            ícono de la app
 tools/generate-art.py     genera las imágenes de la cabina (disco, perillas, faders)
@@ -150,7 +221,7 @@ tools/generate-art.py     genera las imágenes de la cabina (disco, perillas, fa
 - Pads: páginas STEMS (voz, bajo, percusión e instrumentos por filtros) y
   USER (scripts de acciones, clic derecho para editar). Los mismos scripts se
   asignan a controles MIDI.
-- Ajustes → Interfaz: idioma (español / inglés), skins y addons (JSON).
+- Ajustes → Interfaz: idioma (español / inglés), skins (incluido Gold) y addons (JSON).
 - Para probar sin tocar la biblioteca real: `BROSS_USER_DATA` (carpeta de
   datos) y `BROSS_REC_DIR` (carpeta de grabaciones).
 - El deck de YouTube usa el reproductor oficial: no pasa por EQ, efectos, sync ni grabación.
