@@ -175,7 +175,7 @@ describe("presets de fábrica", () => {
     msg(m, 0xb1, 0x23, 66); // jog deck 2
     expect(events).toEqual([
       { action: "deckB.play", phase: "press" },
-      { action: "deckA.hot3", phase: "press" },
+      { action: "deckA.pad3", phase: "press" },
       { action: "deckB.jog", phase: "delta", delta: (2 * 128) / 720 },
     ]);
   });

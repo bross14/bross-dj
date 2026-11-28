@@ -7,6 +7,18 @@ import { SECONDS_PER_TURN, type AudioEngine, type DeckId, type DeckRuntime, type
 import type { ChannelState, DeckFx, DeckFxPatch } from "./components/Mixer";
 import type { AudioPrefs } from "./settings";
 import type { MidiEvent } from "./midi";
+import { padLit, type PadLightInput, type PadPage } from "./padPages";
+
+/** acción de página → página de pads */
+const PAGE_OF: Record<string, PadPage> = {
+  pageCue: "cue",
+  pageRoll: "roll",
+  pageLoop: "loop",
+  pageSlicer: "slicer",
+  pageSampler: "sampler",
+  pageStems: "stems",
+  pageUser: "user",
+};
 
 type PerDeck<T> = { A: T; B: T };
 
@@ -33,6 +45,10 @@ export interface MidiContext {
   handleFx: (deck: DeckId, patch: DeckFxPatch) => void;
   handleCueToggle: (deck: DeckId) => void;
   handleLoad: (track: LibraryTrack, deck: DeckId) => Promise<void>;
+  /** pad `i` (0..7) del deck, según la página que muestra la pantalla */
+  onPad?: (deck: DeckId, i: number, phase: "press" | "release") => void;
+  /** cambia la página de pads del deck (una página o siguiente/anterior) */
+  onPadPage?: (deck: DeckId, page: PadPage | 1 | -1) => void;
 }
 
 /** Ejecuta una acción que llegó del controlador. */
@@ -68,6 +84,7 @@ export function dispatchMidi(e: MidiEvent, c: MidiContext): void {
     if (e.action === "mixer.crossfader") handleCrossfade(e.value);
     if (e.action === "mixer.master") handleMaster(e.value);
     if (e.action === "mixer.cueMix") patchAudio({ cueMix: e.value });
+    if (e.action === "mixer.cueLevel") patchAudio({ cueLevel: e.value });
     return;
   }
   const deck = m[1] as DeckId;
@@ -81,6 +98,18 @@ export function dispatchMidi(e: MidiEvent, c: MidiContext): void {
     if (what === "eqMid") handleChannel(deck, "mid", v);
     if (what === "eqLow") handleChannel(deck, "low", v);
     if (what === "filter") handleChannel(deck, "filter", v);
+    return;
+  }
+  const pad = what.match(/^pad([1-8])$/);
+  if (pad) {
+    if (e.phase === "press" || e.phase === "release") c.onPad?.(deck, Number(pad[1]) - 1, e.phase);
+    return;
+  }
+  if (what.startsWith("page")) {
+    if (e.phase !== "press") return;
+    if (what === "pageNext") c.onPadPage?.(deck, 1);
+    else if (what === "pagePrev") c.onPadPage?.(deck, -1);
+    else if (PAGE_OF[what]) c.onPadPage?.(deck, PAGE_OF[what]);
     return;
   }
   const jog = jogState.current[deck];
@@ -185,10 +214,12 @@ export interface LedInput {
   cues: PerDeck<boolean>;
   /** milisegundos, para el parpadeo (performance.now()) */
   now: number;
+  /** página de pads de cada deck y lo que hace falta para sus luces */
+  pads?: PerDeck<{ page: PadPage } & Omit<PadLightInput, "runtime">>;
 }
 
 /** Qué luces del controlador van encendidas según el estado de la app. */
-export function midiLedStates({ rt, synced, keyLock, vinyl, fx, cues, now }: LedInput): Record<string, boolean> {
+export function midiLedStates({ rt, synced, keyLock, vinyl, fx, cues, now, pads }: LedInput): Record<string, boolean> {
   const states: Record<string, boolean> = {};
   for (const d of ["A", "B"] as DeckId[]) {
     const s = rt[d];
@@ -208,6 +239,11 @@ export function midiLedStates({ rt, synced, keyLock, vinyl, fx, cues, now }: Led
     s.cues.forEach((c, i) => {
       states[`deck${d}.hot${i + 1}`] = c != null;
     });
+    const p = pads?.[d];
+    if (p) {
+      for (let i = 0; i < 8; i++) states[`deck${d}.pad${i + 1}`] = padLit(p.page, i, { ...p, runtime: s });
+      for (const [id, page] of Object.entries(PAGE_OF)) states[`deck${d}.${id}`] = p.page === page;
+    }
   }
   return states;
 }

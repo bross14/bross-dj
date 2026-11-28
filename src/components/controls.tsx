@@ -28,9 +28,11 @@ interface KnobProps {
   disabled?: boolean;
   /** acción MIDI que representa (para elegirla con el mouse en el asistente) */
   midi?: string;
+  /** se muestra en lugar del texto (el texto queda como nombre y tooltip) */
+  icon?: React.ReactNode;
 }
 
-export function Knob({ value, onChange, label, big, disabled, midi }: KnobProps) {
+export function Knob({ value, onChange, label, big, disabled, midi, icon }: KnobProps) {
   const drag = useRef<{ y: number; v: number } | null>(null);
   const deg = -140 + clamp01(value) * 280;
   // Potenciómetro (30 px en pantalla, imagen a 4x).
@@ -68,8 +70,14 @@ export function Knob({ value, onChange, label, big, disabled, midi }: KnobProps)
   };
 
   return (
-    <div className="kpair" data-midi={midi}>
-      <div className="kl">{label}</div>
+    <div className="kpair" data-midi={midi} title={icon ? `${label} · ${Math.round(value * 100)}%` : undefined}>
+      {icon ? (
+        <div className="kl kl-icon" aria-hidden>
+          {icon}
+        </div>
+      ) : (
+        <div className="kl">{label}</div>
+      )}
       <div
         className={`k${big ? " kbig" : ""}${disabled ? " is-disabled" : ""}${art ? " has-art" : ""}`}
         style={

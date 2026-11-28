@@ -4,6 +4,7 @@ import { press } from "./controls";
 import { fmtTime, type DeckRuntime, type SampleSlot } from "../engine/audio";
 import type { UserPad } from "../userActions";
 import { STEM_PRESETS, type StemGains } from "../engine/stems";
+import { LOOP_BEATS, PAD_PAGES as PAGES, ROLL_BEATS, STEM_KEYS, type PadPage } from "../padPages";
 
 interface PadsProps {
   runtime: DeckRuntime;
@@ -28,6 +29,9 @@ interface PadsProps {
   onStems?: (g: StemGains) => void;
   /** pista arrastrada desde el navegador a una ranura del sampler */
   onSampleDrop: (slot: number, trackId: string) => void;
+  /** página de la fila de arriba (la que siguen los pads de la consola) */
+  page?: PadPage;
+  onPage?: (p: PadPage) => void;
 }
 
 /** Paleta de la plantilla: fila cálida arriba, verde/cian/fría abajo. */
@@ -36,20 +40,9 @@ const PAD_COLORS = [
   "#27c45f", "#e05fe0", "#22cfd6", "#a78bfa",
 ];
 
-const ROLL_BEATS = [0.25, 0.5, 0.75, 1, 2, 4, 8, 16];
-/** largo de cada pad de la página LOOPS */
-const LOOP_BEATS = [0.25, 0.5, 1, 2, 4, 8, 16, 32];
 const beatLabel = (b: number) => (b === 0.25 ? "1/4" : b === 0.5 ? "1/2" : b === 0.75 ? "3/4" : String(b));
 const ROLL_LABELS = ["1/4", "1/2", "3/4", "1", "2", "4", "8", "16"];
 
-type PadPage = "cue" | "loop" | "roll" | "slicer" | "sampler" | "stems" | "user";
-
-const STEM_KEYS: { key: keyof StemGains; label: string; color: string }[] = [
-  { key: "vocal", label: "VOZ", color: "#f5c542" },
-  { key: "bass", label: "BAJO", color: "#ef4b4b" },
-  { key: "perc", label: "PERC", color: "#22cfd6" },
-  { key: "instr", label: "INSTR", color: "#27c45f" },
-];
 
 const DUAL_KEY = "bross.pads16.v1";
 
@@ -61,15 +54,6 @@ function loadDual(): boolean {
   }
 }
 
-const PAGES: { id: PadPage; label: string; sub: string; color: string }[] = [
-  { id: "cue", label: "HOT CUE", sub: "8 puntos de cue", color: "#d9a92f" },
-  { id: "roll", label: "ROLL", sub: "repetir mientras se aprieta", color: "#2fa851" },
-  { id: "loop", label: "LOOPS", sub: "de 1/4 a 32 beats", color: "#2d7fd6" },
-  { id: "slicer", label: "SLICER", sub: "saltar a un beat de la frase", color: "#8b5cf6" },
-  { id: "sampler", label: "SAMPLER", sub: "8 sonidos", color: "#c2473c" },
-  { id: "stems", label: "STEMS", sub: "voz, bajo, percusión, instr.", color: "#d9a92f" },
-  { id: "user", label: "USER", sub: "tus scripts", color: "#6b7280" },
-];
 
 /** Selector de página: flechas, rueda del mouse o clic para ver la lista. */
 function PageSelector({
@@ -77,11 +61,14 @@ function PageSelector({
   onPage,
   hint,
   compact,
+  midi,
 }: {
   page: PadPage;
   onPage: (p: PadPage) => void;
   hint?: string;
   compact?: boolean;
+  /** es el selector que manejan los botones de modo de la consola */
+  midi?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const i = Math.max(0, PAGES.findIndex((p) => p.id === page));
@@ -95,7 +82,7 @@ function PageSelector({
       ref={wheelRef}
       onMouseLeave={() => setOpen(false)}
     >
-      <button type="button" className="psarrow" onClick={() => step(-1)} aria-label="Página anterior" title="Página anterior">
+      <button type="button" className="psarrow" data-midi={midi ? ".pagePrev" : undefined} onClick={() => step(-1)} aria-label="Página anterior" title="Página anterior">
         ◀
       </button>
       <button
@@ -109,7 +96,7 @@ function PageSelector({
         <b>{cur.label}</b>
         {!compact ? <small>{cur.sub}</small> : null}
       </button>
-      <button type="button" className="psarrow" onClick={() => step(1)} aria-label="Página siguiente" title="Página siguiente">
+      <button type="button" className="psarrow" data-midi={midi ? ".pageNext" : undefined} onClick={() => step(1)} aria-label="Página siguiente" title="Página siguiente">
         ▶
       </button>
       {open ? (
@@ -121,6 +108,7 @@ function PageSelector({
               role="option"
               aria-selected={p.id === page}
               className={`psopt${p.id === page ? " on" : ""}`}
+              data-midi={midi ? `.page${p.id[0].toUpperCase()}${p.id.slice(1)}` : undefined}
               style={{ "--tc": p.color } as React.CSSProperties}
               onClick={() => {
                 onPage(p.id);
@@ -155,8 +143,12 @@ export function Pads({
   onUserPadEdit,
   stems,
   onStems,
+  page: pageProp,
+  onPage,
 }: PadsProps) {
-  const [page, setPage] = useState<PadPage>("cue");
+  const [pageLocal, setPageLocal] = useState<PadPage>("cue");
+  const page = pageProp ?? pageLocal;
+  const setPage = onPage ?? setPageLocal;
   /** modo 16 pads: dos páginas a la vez (arriba y abajo) */
   const [dual, setDual] = useState(() => loadDual());
   const [page2, setPage2] = useState<PadPage>("roll");
@@ -184,7 +176,7 @@ pg === "cue" ? (
                 key={i}
                 type="button"
                 className={`pad${c != null ? " set" : ""}`}
-                data-midi={`.hot${i + 1}`}
+                data-midi={`.pad${i + 1}`}
                 style={padStyle(i)}
                 title={
                   c == null
@@ -209,6 +201,7 @@ pg === "cue" ? (
                 key={beats}
                 type="button"
                 className={`pad looppad${on ? " on" : ""}`}
+                data-midi={`.pad${i + 1}`}
                 style={padStyle(i)}
                 disabled={!runtime.bpm}
                 {...press(() => onLoopPad(beats))}
@@ -233,6 +226,7 @@ pg === "cue" ? (
               key={beats}
               type="button"
               className={`pad${runtime.rolling && runtime.rollBeats === beats ? " on" : ""}`}
+              data-midi={`.pad${i + 1}`}
               style={padStyle(i)}
               disabled={!runtime.bpm || !runtime.playing}
               onContextMenu={(e) => e.preventDefault()}
@@ -278,6 +272,7 @@ pg === "cue" ? (
                 key={s.key}
                 type="button"
                 className={`pad stempad${v > 0.01 ? " on" : ""}`}
+                data-midi={`.pad${STEM_KEYS.indexOf(s) + 1}`}
                 style={{ "--pc": s.color } as React.CSSProperties}
                 onClick={() => stems && onStems?.({ ...stems, [s.key]: v > 0.01 ? 0 : 1 })}
                 title={`${s.label}: clic = sacar / poner · el control de abajo ajusta cuánto`}
@@ -315,6 +310,7 @@ pg === "cue" ? (
               key={i}
               type="button"
               className="pad set userpad"
+              data-midi={`.pad${i + 1}`}
               style={{ "--pc": p.color } as React.CSSProperties}
               onClick={() => onUserPad?.(i)}
               onContextMenu={(e) => {
@@ -335,6 +331,7 @@ pg === "cue" ? (
               key={i}
               type="button"
               className="pad"
+              data-midi={`.pad${i + 1}`}
               style={padStyle(i)}
               disabled={!runtime.bpm}
               onClick={() => onSlice && onSlice(i)}
@@ -352,6 +349,7 @@ pg === "cue" ? (
               key={i}
               type="button"
               className={`pad sampad${smp ? " set" : ""}`}
+              data-midi={`.pad${i + 1}`}
               style={padStyle(i)}
               {...press((e) => (e.shiftKey ? onSampleClear(i) : onSamplePlay(i)))}
               onContextMenu={(e) => {
@@ -387,7 +385,7 @@ pg === "cue" ? (
   return (
     <div className={`pads${dual ? " dual" : ""}`}>
       <div className={`padsel-row${dual ? " dual" : ""}`}>
-        <PageSelector page={page} onPage={setPage} hint={dual ? "Fila de arriba" : undefined} />
+        <PageSelector page={page} onPage={setPage} hint={dual ? "Fila de arriba" : undefined} midi />
         {dual ? <PageSelector page={page2} onPage={setPage2} hint="Fila de abajo" compact /> : null}
         <button
           type="button"

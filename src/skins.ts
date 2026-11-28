@@ -25,6 +25,8 @@ export interface Skin {
   css?: string;
   /** de fábrica (no se puede quitar) */
   builtin?: boolean;
+  /** de fábrica: estilos propios en app.css, activados con data-skin en <html> */
+  id?: string;
 }
 
 export interface Addon {
@@ -45,6 +47,8 @@ export const BUILTIN_SKINS: Skin[] = [
   { type: "bross-skin", name: "Ámbar", filter: "hue-rotate(195deg) saturate(0.95)", builtin: true },
   { type: "bross-skin", name: "Noche (tenue)", filter: "brightness(0.82) saturate(0.75)", builtin: true },
   { type: "bross-skin", name: "Alto contraste", filter: "contrast(1.25) brightness(1.08)", vars: { "--text-muted": "#d0d0d0" }, builtin: true },
+  // pads, botones con luz y la luz de los vinilos en dorado (ver "SKIN GOLD" en app.css)
+  { type: "bross-skin", name: "Gold", id: "gold", builtin: true },
 ];
 
 const SAFE_FILTER = /^(\s*(hue-rotate\(-?\d+(\.\d+)?deg\)|saturate\(\d+(\.\d+)?\)|brightness\(\d+(\.\d+)?\)|contrast\(\d+(\.\d+)?\)|grayscale\(\d+(\.\d+)?\)|sepia\(\d+(\.\d+)?\)|invert\(\d+(\.\d+)?\))\s*)+$/;
@@ -146,6 +150,9 @@ export function applySkin(skin: Skin | null) {
     document.head.appendChild(tag);
   }
   tag.textContent = skin?.css ?? "";
+  // los skins de fábrica con estilos propios se activan con un atributo
+  if (skin?.builtin && skin.id) root.dataset.skin = skin.id;
+  else delete root.dataset.skin;
 }
 
 const UI_KEY = "bross.ui.v1";

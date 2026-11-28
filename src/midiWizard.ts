@@ -5,7 +5,8 @@ import { MIDI_ACTIONS, guessJogEncoding, type JogEncoding, type MidiActionDef } 
 
 const DECK_STEPS = [
   "play", "cue", "sync", "pfl", "jogTouch", "jog", "pitch", "volume", "gain",
-  "eqHigh", "eqMid", "eqLow", "filter", "hot1", "hot2", "hot3", "hot4", "hot5", "hot6", "hot7", "hot8",
+  "eqHigh", "eqMid", "eqLow", "filter", "pad1", "pad2", "pad3", "pad4", "pad5", "pad6", "pad7", "pad8",
+  "pageCue", "pageRoll", "pageLoop", "pageSampler",
   "loop", "loopIn", "loopOut", "reloop", "loopHalf", "loopDouble", "loadSide",
 ];
 
@@ -16,6 +17,7 @@ export const WIZARD_STEPS: string[] = [
   "mixer.crossfader",
   "mixer.master",
   "mixer.cueMix",
+  "mixer.cueLevel",
 ];
 
 const SIDE = { A: "izquierdo (A)", B: "derecho (B)" } as const;
@@ -41,6 +43,10 @@ export function stepPrompt(action: string): string {
       return `Mové el pitch del deck ${side} despacio hacia el + (más rápido).`;
     case "volume":
       return `Subí despacio el fader de volumen del deck ${side}.`;
+    case "pad1": case "pad2": case "pad3": case "pad4": case "pad5": case "pad6": case "pad7": case "pad8":
+      return `Apretá el pad ${what.slice(3)} del deck ${side} (con la consola en modo HOT CUE).`;
+    case "pageCue": case "pageRoll": case "pageLoop": case "pageSampler":
+      return `Apretá el botón de modo de pads ${def.label.split(": ")[1]} del deck ${side} (si no lo tiene, Saltar).`;
     default:
       if (def.kind === "absolute") return `Girá ${def.label} del deck ${side} despacio hacia la derecha.`;
       return `Apretá ${def.label} del deck ${side}.`;

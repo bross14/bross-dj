@@ -5588,3 +5588,117 @@ button.ttab.yt.sel {
   flex: 1;
   color: var(--text);
 }
+
+/* perilla con ícono en vez de texto (volumen de auriculares) */
+.kl.kl-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 8px;
+  overflow: visible;
+}
+
+.kl.kl-icon .phones-ico {
+  width: 10px;
+  height: 9px;
+}
+
+/* CUE MIX y volumen de auriculares en una fila */
+.phonesrow {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 4px;
+}
+
+.mcenter .phonesrow .k {
+  width: 26px;
+  height: 26px;
+}
+
+.mcenter .phonesrow .kl {
+  letter-spacing: 0.4px;
+}
+
+/* ── SKIN GOLD ───────────────────────────────────────────────────────────
+   Skin de fábrica (Ajustes → Interfaz → Skin): todo lo que tiene color
+   (pads, botones con luz, insignias A/B y la luz que gira en los vinilos)
+   pasa a dorado. Las ondas, los vúmetros y la grabación conservan sus
+   colores. Se activa con data-skin="gold" en <html>. */
+:root[data-skin="gold"] #st {
+  --gold: #d4a52b;
+  --gold-hi: #f6d77e;
+  --gold-lo: #8a6512;
+}
+
+/* pads de todas las páginas (el color viene en línea: !important le gana) */
+:root[data-skin="gold"] #st .pad { --pc: var(--gold) !important; }
+:root[data-skin="gold"] #st .pad:nth-child(2n) { --pc: #c99a22 !important; }
+
+/* selector de página de pads */
+:root[data-skin="gold"] #st .padsel,
+:root[data-skin="gold"] #st .psopt { --tc: var(--gold) !important; }
+
+/* botones con luz: play, cue, sync, vinilo, loop, slip, efectos */
+:root[data-skin="gold"] #st .tb,
+:root[data-skin="gold"] #st .tb.pp.playing,
+:root[data-skin="gold"] #st .tb.pp.blink,
+:root[data-skin="gold"] #st .tb.cue-led,
+:root[data-skin="gold"] #st .vinylbtn.on,
+:root[data-skin="gold"] #st .fxdeck,
+:root[data-skin="gold"] #st .pk.lb.lled.on,
+:root[data-skin="gold"] #st .pk.lb.slipbtn.on { --led: var(--gold) !important; }
+
+/* key lock y CUE / SBX del mezclador */
+:root[data-skin="gold"] #st .pitchbar { --lockc: var(--gold-hi) !important; }
+:root[data-skin="gold"] #st .cuebtn.on,
+:root[data-skin="gold"] #st .sbxbtn.on {
+  color: #fff6dc !important;
+  border-color: rgba(246, 215, 126, 0.85) !important;
+  background: linear-gradient(180deg, rgba(217, 165, 43, 0.72), rgba(138, 101, 18, 0.6)) !important;
+  box-shadow: inset 0 0 6px rgba(255, 228, 150, 0.55), 0 0 3px var(--gold), 0 0 12px rgba(212, 165, 43, 0.7) !important;
+}
+
+/* insignias A / B */
+:root[data-skin="gold"] #st .deck-a .badge,
+:root[data-skin="gold"] #st .deck-b .badge {
+  background: radial-gradient(circle at 42% 30%, #fff0bd 0%, var(--gold) 52%, var(--gold-lo) 100%) !important;
+  color: #2a1d02 !important;
+  text-shadow: 0 1px 0 rgba(255, 240, 190, 0.6) !important;
+}
+
+/* vinilos: resplandor, la luz que gira y la marca */
+:root[data-skin="gold"] #st .deck-a .jog,
+:root[data-skin="gold"] #st .deck-b .jog {
+  box-shadow:
+    0 0 0 1px #000,
+    0 0 0 3px #2c2c2c,
+    0 0 0 4px #0a0a0a,
+    0 0 0 6px #232323,
+    0 14px 30px rgba(0, 0, 0, 0.8),
+    0 0 42px rgba(212, 165, 43, 0.18) !important;
+}
+:root[data-skin="gold"] #st .jog .light { filter: grayscale(1) sepia(1) saturate(5) hue-rotate(-6deg) brightness(1.35); }
+:root[data-skin="gold"] #st .jog .mark {
+  background: linear-gradient(to bottom, var(--gold-hi), var(--gold)) !important;
+  box-shadow: 0 0 6px rgba(246, 215, 126, 0.6) !important;
+}
+
+/* play / pausa: el botón grande de cada deck */
+:root[data-skin="gold"] #st .deck-a .tb.pp,
+:root[data-skin="gold"] #st .deck-b .tb.pp {
+  color: #2a1d02 !important;
+  background: linear-gradient(180deg, #f6d77e 0%, #d4a52b 48%, #7d5a10 100%) !important;
+  border-color: #f6d77e !important;
+}
+:root[data-skin="gold"] #st .deck-a .tb.pp.playing,
+:root[data-skin="gold"] #st .deck-b .tb.pp.playing {
+  background: linear-gradient(180deg, #ffe7a3 0%, #e5b437 48%, #8f6814 100%) !important;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.45),
+    inset 0 -2px 5px rgba(0, 0, 0, 0.28),
+    0 0 14px rgba(229, 180, 55, 0.6) !important;
+}
+
+/* deck seleccionado en el mezclador (SBX) */
+:root[data-skin="gold"] #st .sbxbtn.sel { --selc: var(--gold) !important; }

@@ -5,6 +5,7 @@ import { Jog } from "./Jog";
 import { PitchBar, press } from "./controls";
 import { fmtTime, type DeckRuntime, type SampleSlot } from "../engine/audio";
 import { Pads } from "./Pads";
+import type { PadPage } from "../padPages";
 import { LoopBar } from "./LoopBar";
 import { img } from "../assets";
 
@@ -49,6 +50,9 @@ interface DeckProps {
   stems?: StemGains;
   onStems?: (g: StemGains) => void;
   onSampleDrop: (slot: number, trackId: string) => void;
+  /** página de pads (compartida con la consola MIDI) */
+  padPage?: PadPage;
+  onPadPage?: (p: PadPage) => void;
   onSeek: (s: number) => void;
   onHotCue: (slot: number) => void;
   onHotCueClear: (slot: number) => void;
@@ -100,6 +104,8 @@ export function Deck({
   stems,
   onStems,
   onSampleDrop,
+  padPage,
+  onPadPage,
   onSeek,
   onHotCue,
   onHotCueClear,
@@ -257,6 +263,8 @@ export function Deck({
             stems={stems}
             onStems={onStems}
             onSampleDrop={onSampleDrop}
+            page={padPage}
+            onPage={onPadPage}
           />
           <div className="trans">
             <button

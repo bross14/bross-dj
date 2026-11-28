@@ -58,6 +58,7 @@ import {
 } from "./userActions";
 import { MidiPanel } from "./components/MidiPanel";
 import { MidiPicker, type MidiLearnApi } from "./components/MidiWizard";
+import { padPress, padRelease, stepPadPage, type PadHandlers, type PadPage } from "./padPages";
 import type { MidiEvent } from "./midi";
 import { dispatchMidi, midiLedStates } from "./midiDispatch";
 import {
@@ -202,6 +203,13 @@ export default function App() {
     [engine],
   );
   const [padEdit, setPadEdit] = useState<{ deck: DeckId; slot: number } | null>(null);
+  /** página de pads de cada deck (la pantalla y la consola usan la misma) */
+  const [padPage, setPadPage] = useState<{ A: PadPage; B: PadPage }>({ A: "cue", B: "cue" });
+  const changePadPage = useCallback((deck: DeckId, p: PadPage | 1 | -1) => {
+    setPadPage((prev) => ({ ...prev, [deck]: typeof p === "number" ? stepPadPage(prev[deck], p) : p }));
+  }, []);
+  /** página con la que se apretó cada pad de la consola (el roll se suelta en la misma) */
+  const padDownPage = useRef<Record<string, PadPage>>({});
   const shiftRef = useRef(false);
   /** ranura del sampler abierta en el editor */
   const [samplerEdit, setSamplerEdit] = useState<number | null>(null);
@@ -1470,13 +1478,42 @@ export default function App() {
       handleFx,
       handleCueToggle,
       handleLoad,
+      onPad: (deck, i, phase) => {
+        const h: PadHandlers = {
+          runtime: rt[deck],
+          stems: stems[deck],
+          hotCue: (slot) => handleHotCue(deck, slot),
+          hotCueClear: (slot) => handleHotCueClear(deck, slot),
+          loopPad: (beats) => handleLoopPad(deck, beats),
+          rollStart: (beats) => handleRollStart(deck, beats),
+          rollEnd: () => handleRollEnd(deck),
+          slice: handleSlice(deck),
+          samplePlay: (slot) => engine.playSample(slot),
+          sampleClear: (slot) => engine.clearSample(slot),
+          userPad: (slot) => handleUserPad(deck, slot),
+          setStems: (g) => handleStems(deck, g),
+        };
+        const key = `${deck}${i}`;
+        if (phase === "press") {
+          padDownPage.current[key] = padPage[deck];
+          padPress(padPage[deck], i, h, shiftRef.current);
+        } else {
+          padRelease(padDownPage.current[key] ?? padPage[deck], i, h);
+          delete padDownPage.current[key];
+        }
+      },
+      onPadPage: changePadPage,
     });
   };
 
   // luces del controlador según el estado de cada deck
   useEffect(() => {
-    midiRef.current?.updateLeds(midiLedStates({ rt, synced, keyLock, vinyl, fx, cues, now: performance.now() }));
-  }, [rt, synced, keyLock, vinyl, fx, cues, midiRef]);
+    const pads = {
+      A: { page: padPage.A, samples, stems: stems.A, userPads: userPads.A },
+      B: { page: padPage.B, samples, stems: stems.B, userPads: userPads.B },
+    };
+    midiRef.current?.updateLeds(midiLedStates({ rt, synced, keyLock, vinyl, fx, cues, now: performance.now(), pads }));
+  }, [rt, synced, keyLock, vinyl, fx, cues, midiRef, padPage, samples, stems, userPads]);
 
   return (
     <div className="host">
@@ -1623,6 +1660,8 @@ export default function App() {
               onUserPadEdit={(i) => setPadEdit({ deck: "A", slot: i })}
               stems={stems.A}
               onStems={(g) => handleStems("A", g)}
+              padPage={padPage.A}
+              onPadPage={(p) => changePadPage("A", p)}
               onPitch={(v) => handlePitch("A", v)}
               onToggle={() => engine.toggle("A")}
               onCueDown={() => handleCueDown("A")}
@@ -1666,6 +1705,8 @@ export default function App() {
             onFx={handleFxQuantized}
             cueMix={settings.audio.cueMix}
             onCueMix={(v) => patchAudio({ cueMix: v })}
+            cueLevel={settings.audio.cueLevel}
+            onCueLevel={(v) => patchAudio({ cueLevel: v })}
             samplerVol={settings.audio.samplerVol}
             onSamplerVol={(v) => patchAudio({ samplerVol: v })}
           />
@@ -1736,6 +1777,8 @@ export default function App() {
               onUserPadEdit={(i) => setPadEdit({ deck: "B", slot: i })}
               stems={stems.B}
               onStems={(g) => handleStems("B", g)}
+              padPage={padPage.B}
+              onPadPage={(p) => changePadPage("B", p)}
               onPitch={(v) => handlePitch("B", v)}
               onToggle={() => engine.toggle("B")}
               onCueDown={() => handleCueDown("B")}
