@@ -300,12 +300,12 @@ export function Mixer({
 
   const eq = (deck: "A" | "B", ch: ChannelState) => (
     <div className="eqcol">
-      <Knob label="GAIN" value={ch.gain} onChange={(v) => onChannel(deck, "gain", v)} />
+      <Knob label="GAIN" midi={`deck${deck}.gain`} value={ch.gain} onChange={(v) => onChannel(deck, "gain", v)} />
       <div className="eqknobs">
-        <Knob label="HI" value={ch.hi} onChange={(v) => onChannel(deck, "hi", v)} />
-        <Knob label="MID" value={ch.mid} onChange={(v) => onChannel(deck, "mid", v)} />
-        <Knob label="LOW" value={ch.low} onChange={(v) => onChannel(deck, "low", v)} />
-        <Knob label="FLTR" value={ch.filter} onChange={(v) => onChannel(deck, "filter", v)} />
+        <Knob label="HI" midi={`deck${deck}.eqHigh`} value={ch.hi} onChange={(v) => onChannel(deck, "hi", v)} />
+        <Knob label="MID" midi={`deck${deck}.eqMid`} value={ch.mid} onChange={(v) => onChannel(deck, "mid", v)} />
+        <Knob label="LOW" midi={`deck${deck}.eqLow`} value={ch.low} onChange={(v) => onChannel(deck, "low", v)} />
+        <Knob label="FLTR" midi={`deck${deck}.filter`} value={ch.filter} onChange={(v) => onChannel(deck, "filter", v)} />
       </div>
     </div>
   );
@@ -316,6 +316,7 @@ export function Mixer({
       <button
         type="button"
         className={`cuebtn${cue[deck] ? " on" : ""}`}
+        data-midi={`deck${deck}.pfl`}
         aria-pressed={cue[deck]}
         onClick={() => onCue(deck)}
         title={
@@ -344,7 +345,7 @@ export function Mixer({
         {deck === "B" ? <Vu meter={meters.B} /> : null}
         <div className="fblock">
           <div className="fticks" aria-hidden />
-          <VFader value={ch.fader} onChange={(v) => onChannel(deck, "fader", v)} />
+          <VFader midi={`deck${deck}.volume`} value={ch.fader} onChange={(v) => onChannel(deck, "fader", v)} />
         </div>
         {deck === "A" ? <Vu meter={meters.A} /> : null}
       </div>
@@ -395,7 +396,7 @@ export function Mixer({
         </div>
 
         <div className="mcenter">
-          <Knob label="MASTER" value={master} onChange={onMaster} />
+          <Knob label="MASTER" midi="mixer.master" value={master} onChange={onMaster} />
           <div className="mastervu">
             <span className="xt">OUT</span>
             <Vu meter={masterMeter} scale />
@@ -403,7 +404,7 @@ export function Mixer({
               {fmtDb(masterMeter.hold)}
             </span>
           </div>
-          <Knob label="CUE MIX" value={cueMix} onChange={onCueMix} />
+          <Knob label="CUE MIX" midi="mixer.cueMix" value={cueMix} onChange={onCueMix} />
           <Knob label="SAMPLER" value={samplerVol} onChange={onSamplerVol} />
         </div>
 
@@ -419,6 +420,7 @@ export function Mixer({
         </span>
         <div
           className="xrail"
+          data-midi="mixer.crossfader"
           role="slider"
           aria-label="Crossfader"
           aria-valuemin={0}

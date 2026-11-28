@@ -184,6 +184,7 @@ pg === "cue" ? (
                 key={i}
                 type="button"
                 className={`pad${c != null ? " set" : ""}`}
+                data-midi={`.hot${i + 1}`}
                 style={padStyle(i)}
                 title={
                   c == null

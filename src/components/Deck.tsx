@@ -122,7 +122,7 @@ export function Deck({
     img(id === "A" ? "vinyl-a" : "vinyl-b") ?? img("vinyl");
 
   return (
-    <section className={`cell deck ${deckClass}`} aria-label={`Deck ${id}`}>
+    <section className={`cell deck ${deckClass}`} aria-label={`Deck ${id}`} data-deck={id}>
       <div className="dhead">
         <div className="badge">{id}</div>
         {loading ? (
@@ -205,7 +205,7 @@ export function Deck({
           setOver(false);
         }}
       >
-        <div className="jogwrap">
+        <div className="jogwrap" data-midi=".jog">
           <Jog
             deck={id}
             art={vinylArt}
@@ -224,6 +224,7 @@ export function Deck({
           <button
             type="button"
             className={`vinylbtn${scratch ? " on" : ""}`}
+            data-midi=".vinyl"
             aria-pressed={scratch}
             onClick={onScratchToggle}
             title={
@@ -261,6 +262,7 @@ export function Deck({
             <button
               type="button"
               className={`tb pp${runtime.playing ? " playing" : runtime.loaded ? " blink" : ""}`}
+              data-midi=".play"
               {...press(onToggle)}
               title={runtime.playing ? "Pausa" : "Play"}
               aria-pressed={runtime.playing}
@@ -272,6 +274,7 @@ export function Deck({
             </button>
             <button
               type="button"
+              data-midi=".cue"
               className={`tb hold cue-led${
                 runtime.cueHeld || runtime.atCue ? " lit" : runtime.loaded && !runtime.playing ? " blink" : ""
               }`}
@@ -298,6 +301,7 @@ export function Deck({
             <button
               type="button"
               className={`tb sync${synced ? " on" : ""}`}
+              data-midi=".sync"
               onClick={onSync}
               disabled={!canSync}
               aria-pressed={synced}

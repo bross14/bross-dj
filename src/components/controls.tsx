@@ -26,9 +26,11 @@ interface KnobProps {
   label: string;
   big?: boolean;
   disabled?: boolean;
+  /** acción MIDI que representa (para elegirla con el mouse en el asistente) */
+  midi?: string;
 }
 
-export function Knob({ value, onChange, label, big, disabled }: KnobProps) {
+export function Knob({ value, onChange, label, big, disabled, midi }: KnobProps) {
   const drag = useRef<{ y: number; v: number } | null>(null);
   const deg = -140 + clamp01(value) * 280;
   // Potenciómetro (30 px en pantalla, imagen a 4x).
@@ -66,7 +68,7 @@ export function Knob({ value, onChange, label, big, disabled }: KnobProps) {
   };
 
   return (
-    <div className="kpair">
+    <div className="kpair" data-midi={midi}>
       <div className="kl">{label}</div>
       <div
         className={`k${big ? " kbig" : ""}${disabled ? " is-disabled" : ""}${art ? " has-art" : ""}`}
@@ -98,9 +100,10 @@ interface VFaderProps {
   value: number;
   onChange: (v: number) => void;
   label?: string;
+  midi?: string;
 }
 
-export function VFader({ value, onChange, label }: VFaderProps) {
+export function VFader({ value, onChange, label, midi }: VFaderProps) {
   const drag = useRef<{ rect: DOMRect } | null>(null);
   // Tapa cromada (34×15 px).
   const thumbArt = img("fader-thumb");
@@ -112,7 +115,7 @@ export function VFader({ value, onChange, label }: VFaderProps) {
   };
 
   return (
-    <div className="fadwrap">
+    <div className="fadwrap" data-midi={midi}>
       <div
         className="frail"
         role="slider"
@@ -214,6 +217,7 @@ export function PitchBar({ value, range, deck, keyLock, onKeyLock, onRange, onCh
       <button
         type="button"
         className={`pk pklock${keyLock ? " on" : ""}`}
+        data-midi=".keylock"
         onClick={onKeyLock}
         aria-pressed={keyLock}
         aria-label="Bloquear el tono (key lock)"
@@ -243,6 +247,7 @@ export function PitchBar({ value, range, deck, keyLock, onKeyLock, onRange, onCh
       <div className="pcenter">
         <div
           className="hpitch"
+          data-midi=".pitch"
           role="slider"
           aria-label="Pitch"
           aria-valuemin={-range}

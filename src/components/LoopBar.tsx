@@ -34,6 +34,7 @@ export function LoopBar({ runtime, onLoopIn, onLoopOut, onAuto, onResize, onMove
             type="button"
             className={`pk lb${runtime.loopIn != null ? " armed" : ""}`}
             disabled={disabled}
+            data-midi=".loopIn"
             onClick={onLoopIn}
             title="LOOP IN: marca el inicio del loop"
           >
@@ -43,6 +44,7 @@ export function LoopBar({ runtime, onLoopIn, onLoopOut, onAuto, onResize, onMove
             type="button"
             className="pk lb"
             disabled={disabled || runtime.loopIn == null}
+            data-midi=".loopOut"
             onClick={onLoopOut}
             title="LOOP OUT: cierra el loop desde IN hasta acá"
           >
@@ -52,6 +54,7 @@ export function LoopBar({ runtime, onLoopIn, onLoopOut, onAuto, onResize, onMove
             type="button"
             className="pk lb"
             disabled={disabled}
+            data-midi=".loopHalf"
             onClick={(e) => (e.shiftKey ? onMove(-1) : onResize(0.5))}
             title="Loop a la mitad · Mayús+clic: mover el loop hacia atrás"
           >
@@ -64,6 +67,7 @@ export function LoopBar({ runtime, onLoopIn, onLoopOut, onAuto, onResize, onMove
             type="button"
             className="pk lb"
             disabled={disabled}
+            data-midi=".loopDouble"
             onClick={(e) => (e.shiftKey ? onMove(1) : onResize(2))}
             title="Loop al doble · Mayús+clic: mover el loop hacia adelante"
           >
@@ -73,6 +77,7 @@ export function LoopBar({ runtime, onLoopIn, onLoopOut, onAuto, onResize, onMove
             type="button"
             className={`pk lb lled${active ? " on" : ""}`}
             disabled={disabled || !runtime.bpm}
+            data-midi=".loop"
             onClick={onAuto}
             aria-pressed={active}
             title={runtime.bpm ? "LOOP: activa/sale de un loop del largo elegido" : "LOOP: falta el BPM"}
@@ -83,6 +88,7 @@ export function LoopBar({ runtime, onLoopIn, onLoopOut, onAuto, onResize, onMove
             type="button"
             className="pk lb"
             disabled={disabled || (!active && !runtime.canReloop)}
+            data-midi=".reloop"
             onClick={onReloop}
             title="RELOOP: vuelve al último loop"
           >
@@ -95,7 +101,8 @@ export function LoopBar({ runtime, onLoopIn, onLoopOut, onAuto, onResize, onMove
         <button
           type="button"
           className={`pk lb lled slipbtn${runtime.slip ? " on" : ""}`}
-          onClick={onSlip}
+          data-midi=".slip"
+            onClick={onSlip}
           aria-pressed={runtime.slip}
           title="SLIP: al soltar scratch, loop o reverse, la pista sigue donde habría estado"
         >
