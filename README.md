@@ -11,9 +11,9 @@ video, karaoke, MIDI y DVS. Código propio y abierto (licencia [MIT](LICENSE)).
 ### Las consolas se configuran solas
 
 Al enchufar una controladora conocida, el programa la reconoce por su nombre y
-carga su mapeo. No hace falta asignar nada a mano. Hay 32 modelos:
+carga su mapeo. No hace falta asignar nada a mano. Hay 33 modelos:
 
-- **Pioneer:** DDJ-FLX4, DDJ-400, DDJ-SB, DDJ-SB2, DDJ-SB3, DDJ-SX, DDJ-200,
+- **Pioneer:** DDJ-FLX4, DDJ-400, DDJ-SB, DDJ-SB2, DDJ-SB3, DDJ-SX, DDJ-SX2, DDJ-200,
   CDJ-2000, CDJ-850, CDJ-350.
 - **Numark:** Mixtrack, Mixtrack Pro, Mixtrack (Pro) II, Mixtrack (Pro) 3,
   Mixtrack Platinum, Mixtrack Platinum FX, Mixtrack Pro FX, NS4FX, NS6II,
@@ -22,7 +22,8 @@ carga su mapeo. No hace falta asignar nada a mano. Hay 32 modelos:
 - **Hercules:** DJControl Inpulse 200 y 300.
 
 Los mapeos salen de las tablas MIDI de cada consola (las mismas que usan los
-mapeos públicos de [Mixxx](https://github.com/mixxxdj/mixxx)). Todavía no se
+mapeos públicos de [Mixxx](https://github.com/mixxxdj/mixxx); la DDJ-SX2, del
+mapeo comunitario de [tildearrow](https://github.com/tildearrow/mixxx-pioneer-ddj-sx2)). Todavía no se
 probaron con cada equipo: si algún control no responde, se corrige con el
 asistente. Si cambiás algo, queda guardado para esa consola, y cuando quieras
 volvés al mapeo de fábrica con un botón. Cualquier otra controladora MIDI se

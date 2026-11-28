@@ -156,3 +156,30 @@ describe("volumen de auriculares", () => {
     expect(MIDI_PRESETS.filter((p) => p.map["mixer.cueLevel"]).length).toBeGreaterThanOrEqual(17);
   });
 });
+
+describe("Pioneer DDJ-SX2", () => {
+  it("se reconoce aparte de la DDJ-SX", () => {
+    expect(findPreset("PIONEER DDJ-SX2")?.id).toBe("pioneer-ddj-sx2");
+    expect(findPreset("DDJ-SX2 MIDI 1")?.id).toBe("pioneer-ddj-sx2");
+    expect(findPreset("PIONEER DDJ-SX")?.id).toBe("pioneer-ddj-sx");
+  });
+
+  it("maneja el deck con mensajes reales", () => {
+    const m = new MidiController(findPreset("DDJ-SX2")!.map);
+    const events: MidiEvent[] = [];
+    m.onEvent = (e) => events.push(e);
+    const msg = (...b: number[]) => (m as unknown as { onMessage(e: { data: Uint8Array }): void }).onMessage({ data: Uint8Array.from(b) });
+    msg(0x91, 0x0b, 127); // PLAY deck 2
+    msg(0x98, 0x10, 127); // pad 1 del deck 2 en modo ROLL
+    msg(0x90, 0x1e, 127); // botón ROLL del deck 1
+    msg(0xb0, 0x22, 66); // jog del deck 1 tocado (centrado en 64)
+    msg(0x90, 0x35, 127); // tocar el plato sin modo vinilo
+    expect(events).toEqual([
+      { action: "deckB.play", phase: "press" },
+      { action: "deckB.pad1", phase: "press" },
+      { action: "deckA.pageRoll", phase: "press" },
+      { action: "deckA.jog", phase: "delta", delta: (2 * 128) / 2048 },
+      { action: "deckA.jogTouch", phase: "press" },
+    ]);
+  });
+});
