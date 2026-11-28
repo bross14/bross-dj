@@ -112,7 +112,17 @@ describe("presets de fábrica", () => {
     for (const p of MIDI_PRESETS) {
       for (const k of Object.keys(p.map)) expect(ids.has(k), `${p.name}: ${k}`).toBe(true);
       expect(sanitizeMidiMap(p.map)).toEqual(p.map);
-      expect(Object.keys(p.map).length, p.name).toBeGreaterThan(25);
+      expect(Object.keys(p.map).length, p.name).toBeGreaterThanOrEqual(15);
+    }
+  });
+
+  it("todo jog dice cómo manda los pasos y todo fader es CC", () => {
+    for (const p of MIDI_PRESETS) {
+      for (const [action, b] of Object.entries(p.map)) {
+        const kind = MIDI_ACTIONS.find((a) => a.id === action)!.kind;
+        if (kind !== "button") expect(b.type, `${p.name}: ${action}`).toBe("cc");
+        if (kind === "relative") expect(b.enc, `${p.name}: ${action}`).toBeDefined();
+      }
     }
   });
 
@@ -138,6 +148,23 @@ describe("presets de fábrica", () => {
     expect(findPreset("Numark Mixtrack Pro FX")?.id).toBe("numark-mixtrack-pro-fx");
     expect(findPreset("Mixtrack Platinum FX")?.id).toBe("numark-mixtrack-platinum-fx");
     expect(findPreset("Arturia KeyStep")).toBeNull();
+    const ids = (names: string[]) => names.map((n) => findPreset(n)?.id ?? null);
+    expect(ids(["DDJ-SB", "DDJ-SB2", "PIONEER DDJ-SB3", "DDJ-SX", "DDJ-200", "CDJ-2000", "CDJ-850", "CDJ-350"])).toEqual([
+      "pioneer-ddj-sb", "pioneer-ddj-sb2", "pioneer-ddj-sb3", "pioneer-ddj-sx", "pioneer-ddj-200",
+      "pioneer-cdj-2000", "pioneer-cdj-850", "pioneer-cdj-350",
+    ]);
+    expect(
+      ids(["Numark MIXTRACK", "Numark Mixtrack Pro", "MixTrack Pro II", "Mixtrack Pro 3", "Mixtrack Platinum", "Mixtrack Platinum FX", "Mixtrack Pro FX"]),
+    ).toEqual([
+      "numark-mixtrack", "numark-mixtrack-pro", "numark-mixtrack-2", "numark-mixtrack-3",
+      "numark-mixtrack-platinum", "numark-mixtrack-platinum-fx", "numark-mixtrack-pro-fx",
+    ]);
+    expect(ids(["DJ2GO2 Touch", "Numark DJ2Go", "NS6II", "NS4FX", "Numark NS7", "Party Mix", "Omni Control", "Total Control", "Mixstream Pro", "iDJ Live II"])).toEqual([
+      "numark-dj2go2-touch", "numark-dj2go", "numark-ns6ii", "numark-ns4fx", "numark-ns7", "numark-party-mix",
+      "numark-omni-control", "numark-total-control", "numark-mixstream-pro", "numark-idj-live-ii",
+    ]);
+    // ids únicos
+    expect(new Set(MIDI_PRESETS.map((p) => p.id)).size).toBe(MIDI_PRESETS.length);
     expect(detectPreset(["Arturia KeyStep", "DDJ-FLX4"])?.device).toBe("DDJ-FLX4");
   });
 

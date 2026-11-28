@@ -6,6 +6,7 @@
 // un control no responde, se corrige con el asistente o con "Aprender".
 
 import { sanitizeMidiMap, type MidiAddress, type MidiBinding, type MidiMap } from "./midi";
+import { MIXXX_PRESETS } from "./midiPresetData";
 
 export interface MidiPreset {
   id: string;
@@ -167,8 +168,9 @@ const RAW_PRESETS: MidiPreset[] = [
   },
 ];
 
-// pasan por el mismo filtro que un addon: si hay un error de tipeo se nota en los tests
-export const MIDI_PRESETS: MidiPreset[] = RAW_PRESETS.map((p) => ({ ...p, map: sanitizeMidiMap(p.map) }));
+// pasan por el mismo filtro que un addon: si hay un error de tipeo se nota en los tests.
+// Los hechos a mano van primero (gana el primero que reconoce el nombre del puerto).
+export const MIDI_PRESETS: MidiPreset[] = [...RAW_PRESETS, ...MIXXX_PRESETS].map((p) => ({ ...p, map: sanitizeMidiMap(p.map) }));
 
 const norm = (s: string) => s.toLowerCase().replace(/[_]+/g, " ").replace(/\s+/g, " ").trim();
 
