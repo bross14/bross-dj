@@ -24,15 +24,43 @@ const at = (type: "note" | "cc", channel: number, number: number): MidiAddress =
 
 type Deck = "A" | "B";
 const both = (f: (d: Deck, i: 0 | 1) => MidiMap): MidiMap => ({ ...f("A", 0), ...f("B", 1) });
-const hotCues = (d: Deck, channel: number, first: number, count = 8): MidiMap =>
-  Object.fromEntries(Array.from({ length: count }, (_, i) => [`deck${d}.hot${i + 1}`, note(channel, first + i)]));
+/**
+ * Pads que hacen lo que muestra la pantalla. `banks` es la primera nota del
+ * bloque de cada modo de la consola (HOT CUE, ROLL, SAMPLER…): en cualquier
+ * modo, el pad N es el pad N de la pantalla.
+ */
+const pads = (d: Deck, channel: number, banks: number[], count = 8): MidiMap =>
+  Object.fromEntries(
+    Array.from({ length: count }, (_, i) => {
+      const [first, ...rest] = banks;
+      const extra = rest.map((b) => at("note", channel, b + i));
+      return [`deck${d}.pad${i + 1}`, note(channel, first + i, extra.length ? { extra } : {})];
+    }),
+  );
+
+type PageId = "pageCue" | "pageRoll" | "pageLoop" | "pageSlicer" | "pageSampler" | "pageStems" | "pageUser";
+/** botones de modo de pads de la consola → página de la pantalla */
+const pages = (d: Deck, channel: number, notes: Partial<Record<PageId, number>>): MidiMap =>
+  Object.fromEntries(Object.entries(notes).map(([id, n]) => [`deck${d}.${id}`, note(channel, n!)]));
+
+/** Mapas viejos o generados con hot cues fijos: los pads pasan a seguir la pantalla. */
+export function padsFollowScreen(map: MidiMap): MidiMap {
+  const out: MidiMap = {};
+  for (const [k, b] of Object.entries(map)) {
+    const m = k.match(/^deck([AB])\.hot([1-8])$/);
+    const padKey = m ? `deck${m[1]}.pad${m[2]}` : null;
+    if (padKey && !map[padKey]) out[padKey] = b;
+    else out[k] = b;
+  }
+  return out;
+}
 
 // ── Pioneer DDJ-400 / DDJ-FLX4 ─────────────────────────────────────────
 // Deck 1 en canal 1, deck 2 en canal 2; pads en canales 8 y 10; mixer
 // global en canal 7. Faders y perillas de 14 bits (CC n + 32). Jog centrado
 // en 64, 720 pasos por vuelta: CC 34 tocado con vinilo, 35 tocado sin
 // vinilo, 33 el borde.
-const pioneerDdj = (headMix?: number): MidiMap => ({
+const pioneerDdj = (headMix?: number, headLevel?: number): MidiMap => ({
   ...both((d, ch) => ({
     [`deck${d}.play`]: note(ch, 0x0b),
     [`deck${d}.cue`]: note(ch, 0x0c),
@@ -53,16 +81,19 @@ const pioneerDdj = (headMix?: number): MidiMap => ({
     [`deck${d}.eqMid`]: cc(ch, 0x0b, { lsb: 0x2b }),
     [`deck${d}.eqLow`]: cc(ch, 0x0f, { lsb: 0x2f }),
     [`deck${d}.filter`]: cc(6, ch === 0 ? 0x17 : 0x18, { lsb: ch === 0 ? 0x37 : 0x38 }),
-    ...hotCues(d, ch === 0 ? 7 : 9, 0x00),
+    ...pads(d, ch === 0 ? 7 : 9, [0x00, 0x60, 0x30, 0x20, 0x40, 0x10, 0x50]),
+    // HOT CUE, BEAT LOOP, SAMPLER, BEAT JUMP, KEYBOARD, PAD FX1, PAD FX2
+    ...pages(d, ch, { pageCue: 0x1b, pageLoop: 0x6d, pageSampler: 0x22, pageSlicer: 0x20, pageStems: 0x69, pageRoll: 0x1e, pageUser: 0x6b }),
   })),
   "mixer.crossfader": cc(6, 0x1f, { lsb: 0x3f }),
   ...(headMix != null ? { "mixer.cueMix": cc(6, headMix, { lsb: headMix + 32 }) } : {}),
+  ...(headLevel != null ? { "mixer.cueLevel": cc(6, headLevel, { lsb: headLevel + 32 }) } : {}),
 });
 
 // ── Numark Mixtrack Pro FX / Platinum FX ───────────────────────────────
 // Deck 1 en canal 1, deck 2 en canal 2; pads en canales 5 y 6 (modo HOT
 // CUE); LOAD y crossfader en el canal 16. Jog en complemento a 2.
-const numarkFx = (master: MidiBinding, cueMix: MidiBinding): MidiMap => ({
+const numarkFx = (master: MidiBinding, cueMix: MidiBinding, cueLevel: MidiBinding): MidiMap => ({
   ...both((d, ch) => ({
     [`deck${d}.play`]: note(ch, 0x00),
     [`deck${d}.cue`]: note(ch, 0x01),
@@ -81,18 +112,28 @@ const numarkFx = (master: MidiBinding, cueMix: MidiBinding): MidiMap => ({
     [`deck${d}.loop`]: note(4 + ch, 0x40),
     [`deck${d}.loopHalf`]: note(4 + ch, 0x34),
     [`deck${d}.loopDouble`]: note(4 + ch, 0x35),
-    ...hotCues(d, 4 + ch, 0x14),
+    // los pads mandan las mismas notas en todos los modos
+    ...pads(d, 4 + ch, [0x14]),
+    // HOT CUE, AUTO LOOP, SAMPLE, FADER CUTS
+    ...pages(d, 4 + ch, { pageCue: 0x00, pageLoop: 0x0d, pageSampler: 0x0b, pageRoll: 0x07 }),
   })),
   "mixer.crossfader": cc(15, 0x08),
   "mixer.master": master,
   "mixer.cueMix": cueMix,
+  "mixer.cueLevel": cueLevel,
 });
 
 // ── Hercules DJControl Inpulse 200 / 300 ───────────────────────────────
 // Botones de deck en canales 2 y 3, pads en 7 y 8, perillas en CC por
 // deck; crossfader en el canal 1. Jog: 1 / 127 (complemento a 2), 248 pasos
 // por vuelta; CC 10 tocado, CC 9 el borde.
-const herculesInpulse = (pads: number, mid: boolean, loops: MidiMap | ((d: Deck, ch: number) => MidiMap)): MidiMap => ({
+const herculesInpulse = (
+  padCount: number,
+  banks: number[],
+  modes: Partial<Record<PageId, number>>,
+  mid: boolean,
+  loops: MidiMap | ((d: Deck, ch: number) => MidiMap),
+): MidiMap => ({
   ...both((d, i) => {
     const ch = 1 + i;
     return {
@@ -111,7 +152,8 @@ const herculesInpulse = (pads: number, mid: boolean, loops: MidiMap | ((d: Deck,
       [`deck${d}.eqLow`]: cc(ch, 0x02),
       [`deck${d}.filter`]: cc(ch, 0x01),
       ...(typeof loops === "function" ? loops(d, ch) : loops),
-      ...hotCues(d, 6 + i, 0x00, pads),
+      ...pads(d, 6 + i, banks, padCount),
+      ...pages(d, ch, modes),
     };
   }),
   "mixer.crossfader": cc(0, 0x00),
@@ -123,54 +165,65 @@ const RAW_PRESETS: MidiPreset[] = [
     name: "Pioneer DDJ-FLX4",
     match: /ddj[\s-]?flx4/,
     map: pioneerDdj(0x0c),
-    notes: "Pads en modo HOT CUE. El volumen master es analógico (no manda MIDI).",
+    notes: "Los pads hacen lo que muestra la pantalla; los botones de modo cambian la página. El volumen master es analógico (no manda MIDI).",
   },
   {
     id: "pioneer-ddj-400",
     name: "Pioneer DDJ-400",
     match: /ddj[\s-]?400/,
-    map: pioneerDdj(),
-    notes: "Pads en modo HOT CUE. Master y mezcla de auriculares son analógicos.",
+    map: pioneerDdj(undefined, 0x0d),
+    notes: "Los pads hacen lo que muestra la pantalla; los botones de modo cambian la página. El master y la mezcla de auriculares son analógicos.",
   },
   {
     id: "numark-mixtrack-platinum-fx",
     name: "Numark Mixtrack Platinum FX",
     match: /mixtrack\s*platinum\s*fx/,
-    map: numarkFx(cc(14, 0x23), cc(15, 0x0d)),
-    notes: "Decks 1 y 2 (los 3 y 4 no se usan). Pads en modo HOT CUE.",
+    map: numarkFx(cc(14, 0x23), cc(15, 0x0d), cc(15, 0x0c)),
+    notes: "Decks 1 y 2 (los 3 y 4 no se usan). Los pads hacen lo que muestra la pantalla; HOT CUE, AUTO LOOP, SAMPLE y FADER CUTS cambian la página.",
   },
   {
     id: "numark-mixtrack-pro-fx",
     name: "Numark Mixtrack Pro FX",
     match: /mixtrack\s*pro\s*fx/,
-    map: numarkFx(cc(14, 0x23), cc(14, 0x27)),
-    notes: "Pads en modo HOT CUE.",
+    map: numarkFx(cc(14, 0x23), cc(14, 0x27), cc(14, 0x2f)),
+    notes: "Los pads hacen lo que muestra la pantalla; HOT CUE, AUTO LOOP, SAMPLE y FADER CUTS cambian la página.",
   },
   {
     id: "hercules-inpulse-300",
     name: "Hercules DJControl Inpulse 300",
     match: /inpulse\s*300/,
-    map: herculesInpulse(8, true, (d, ch) => ({
-      [`deck${d}.loopIn`]: note(ch, 0x09),
-      [`deck${d}.loopOut`]: note(ch, 0x0a),
-    })),
-    notes: "Pads en modo HOT CUE. Master y auriculares son analógicos.",
+    // bloques de pads: HOT CUE 0x00, ROLL 0x10, SLICER 0x20, SAMPLER 0x30, TONEPLAY 0x40
+    map: herculesInpulse(
+      8,
+      [0x00, 0x10, 0x20, 0x30, 0x40],
+      { pageCue: 0x0f, pageRoll: 0x10, pageSlicer: 0x11, pageSampler: 0x12, pageUser: 0x13, pageLoop: 0x15 },
+      true,
+      (d, ch) => ({
+        [`deck${d}.loopIn`]: note(ch, 0x09),
+        [`deck${d}.loopOut`]: note(ch, 0x0a),
+      }),
+    ),
+    notes: "Los pads hacen lo que muestra la pantalla; los botones de modo cambian la página. Master y auriculares son analógicos.",
   },
   {
     id: "hercules-inpulse-200",
     name: "Hercules DJControl Inpulse 200",
     match: /inpulse\s*200/,
-    map: herculesInpulse(4, false, (d, ch) => ({
+    // bloques de pads: HOT CUE 0x00, ROLL 0x10, SAMPLER 0x30 (el modo lo cambia la consola sola)
+    map: herculesInpulse(4, [0x00, 0x10, 0x30], {}, false, (d, ch) => ({
       [`deck${d}.loop`]: note(ch, 0x09),
       [`deck${d}.reloop`]: note(ch, 0x0a),
     })),
-    notes: "4 hot cues por deck (los pads de la consola). Sin EQ medios.",
+    notes: "4 pads por deck: hacen los primeros 4 de la pantalla en cualquier modo. Sin EQ medios.",
   },
 ];
 
 // pasan por el mismo filtro que un addon: si hay un error de tipeo se nota en los tests.
 // Los hechos a mano van primero (gana el primero que reconoce el nombre del puerto).
-export const MIDI_PRESETS: MidiPreset[] = [...RAW_PRESETS, ...MIXXX_PRESETS].map((p) => ({ ...p, map: sanitizeMidiMap(p.map) }));
+export const MIDI_PRESETS: MidiPreset[] = [...RAW_PRESETS, ...MIXXX_PRESETS].map((p) => ({
+  ...p,
+  map: sanitizeMidiMap(padsFollowScreen(p.map)),
+}));
 
 const norm = (s: string) => s.toLowerCase().replace(/[_]+/g, " ").replace(/\s+/g, " ").trim();
 

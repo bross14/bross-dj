@@ -97,6 +97,9 @@ interface MixerProps {
   /** 0 = auriculares solo con la previa (CUE), 1 = solo el master */
   cueMix: number;
   onCueMix: (v: number) => void;
+  /** volumen de auriculares (el mismo de Ajustes → Audio) */
+  cueLevel: number;
+  onCueLevel: (v: number) => void;
   samplerVol: number;
   onSamplerVol: (v: number) => void;
   onFx: (deck: "A" | "B", patch: DeckFxPatch) => void;
@@ -108,6 +111,17 @@ const fmtDb = (db: number) => (db <= -59.9 ? "−∞" : `${db > -0.05 ? "0.0" : 
  * Medidor en dBFS: barra del nivel (VU), rayita del pico retenido y luz de
  * clip arriba. Zonas: gris hasta −6 dB, ámbar hasta −3 dB, rojo hasta 0 dB.
  */
+/** Ícono de auriculares (usa el color del texto del mezclador). */
+function HeadphonesIcon() {
+  return (
+    <svg className="phones-ico" viewBox="0 0 16 14" width="13" height="11" aria-hidden focusable="false">
+      <path d="M2 9V7.5a6 6 0 0 1 12 0V9" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+      <rect x="0.8" y="8.2" width="3.6" height="5" rx="1.2" fill="currentColor" />
+      <rect x="11.6" y="8.2" width="3.6" height="5" rx="1.2" fill="currentColor" />
+    </svg>
+  );
+}
+
 function Vu({ meter, scale }: { meter: MeterReading; scale?: boolean }) {
   const pct = (db: number) => `${(meterPos(db) * 100).toFixed(1)}%`;
   return (
@@ -291,6 +305,8 @@ export function Mixer({
   onFx,
   cueMix,
   onCueMix,
+  cueLevel,
+  onCueLevel,
   samplerVol,
   onSamplerVol,
 }: MixerProps) {
@@ -404,7 +420,17 @@ export function Mixer({
               {fmtDb(masterMeter.hold)}
             </span>
           </div>
-          <Knob label="CUE MIX" midi="mixer.cueMix" value={cueMix} onChange={onCueMix} />
+          {/* auriculares: mezcla CUE/master y volumen, lado a lado como en una consola */}
+          <div className="phonesrow">
+            <Knob label="CUE MIX" midi="mixer.cueMix" value={cueMix} onChange={onCueMix} />
+            <Knob
+              label="Volumen de auriculares"
+              midi="mixer.cueLevel"
+              icon={<HeadphonesIcon />}
+              value={cueLevel}
+              onChange={onCueLevel}
+            />
+          </div>
           <Knob label="SAMPLER" value={samplerVol} onChange={onSamplerVol} />
         </div>
 

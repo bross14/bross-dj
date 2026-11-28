@@ -90,12 +90,24 @@ const DECK_ACTIONS: Omit<MidiActionDef, "id" | "group">[] = [
   { label: "EQ medios", kind: "absolute" },
   { label: "EQ graves", kind: "absolute" },
   { label: "Filtro", kind: "absolute" },
+  ...Array.from({ length: 8 }, (_, i) => ({ label: `Pad ${i + 1} (lo que muestre la pantalla)`, kind: "button" as const, led: true })),
+  { label: "Página de pads: HOT CUE", kind: "button", led: true },
+  { label: "Página de pads: ROLL", kind: "button", led: true },
+  { label: "Página de pads: LOOPS", kind: "button", led: true },
+  { label: "Página de pads: SLICER", kind: "button", led: true },
+  { label: "Página de pads: SAMPLER", kind: "button", led: true },
+  { label: "Página de pads: STEMS", kind: "button", led: true },
+  { label: "Página de pads: USER", kind: "button", led: true },
+  { label: "Página de pads siguiente", kind: "button" },
+  { label: "Página de pads anterior", kind: "button" },
 ];
 
 const DECK_IDS = [
   "play", "cue", "sync", "keylock", "vinyl", "slip", "loop", "loopIn", "loopOut", "loopHalf", "loopDouble",
   "reloop", "hot1", "hot2", "hot3", "hot4", "hot5", "hot6", "hot7", "hot8", "echo", "reverse", "brake",
   "pfl", "loadSide", "jogTouch", "jog", "pitch", "volume", "gain", "eqHigh", "eqMid", "eqLow", "filter",
+  "pad1", "pad2", "pad3", "pad4", "pad5", "pad6", "pad7", "pad8",
+  "pageCue", "pageRoll", "pageLoop", "pageSlicer", "pageSampler", "pageStems", "pageUser", "pageNext", "pagePrev",
 ];
 
 export const MIDI_ACTIONS: MidiActionDef[] = [
@@ -105,6 +117,7 @@ export const MIDI_ACTIONS: MidiActionDef[] = [
   { id: "mixer.crossfader", label: "Crossfader", group: "Mezclador", kind: "absolute" },
   { id: "mixer.master", label: "Volumen master", group: "Mezclador", kind: "absolute" },
   { id: "mixer.cueMix", label: "CUE MIX", group: "Mezclador", kind: "absolute" },
+  { id: "mixer.cueLevel", label: "Volumen de auriculares", group: "Mezclador", kind: "absolute" },
   { id: "global.shift", label: "SHIFT (para scripts: shift ? a : b)", group: "Mezclador", kind: "button" },
 ];
 
@@ -451,14 +464,18 @@ export class MidiController {
       if (!b || this.ledState.get(action) === on) continue;
       this.ledState.set(action, on);
       const v = on ? (b.ledOn ?? 127) : (b.ledOff ?? 0);
-      const msg = [(b.type === "note" ? 0x90 : 0xb0) | b.channel, b.number, v & 127];
-      this.access.outputs.forEach((out) => {
-        try {
-          out.send(msg);
-        } catch {
-          /* salida desconectada */
-        }
-      });
+      // los pads con un bloque de notas por modo se encienden en todos
+      const targets = [b, ...(b.extra ?? []).filter((x) => x.type === b.type)];
+      for (const t of targets) {
+        const msg = [(t.type === "note" ? 0x90 : 0xb0) | t.channel, t.number, v & 127];
+        this.access.outputs.forEach((out) => {
+          try {
+            out.send(msg);
+          } catch {
+            /* salida desconectada */
+          }
+        });
+      }
     }
   }
 }
