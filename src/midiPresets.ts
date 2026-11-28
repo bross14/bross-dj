@@ -90,6 +90,45 @@ const pioneerDdj = (headMix?: number, headLevel?: number): MidiMap => ({
   ...(headLevel != null ? { "mixer.cueLevel": cc(6, headLevel, { lsb: headLevel + 32 }) } : {}),
 });
 
+// ── Pioneer DDJ-SX2 ────────────────────────────────────────────────────
+// Del mapeo comunitario de Mixxx (github.com/tildearrow/mixxx-pioneer-ddj-sx2,
+// MIT). Mismos números que la DDJ-SX en lo que comparten. Deck 1 en canal 1,
+// deck 2 en canal 2; pads en canales 8 y 9; mixer global en canal 7. Jog
+// centrado en 64 (~2048 pasos por vuelta): CC 34 tocado con vinilo, 35
+// tocado sin vinilo, 33 el borde; tocar el plato manda la nota 54 o 53.
+const pioneerSx2 = (): MidiMap => ({
+  ...both((d, ch) => ({
+    [`deck${d}.play`]: note(ch, 0x0b),
+    [`deck${d}.cue`]: note(ch, 0x0c),
+    [`deck${d}.sync`]: note(ch, 0x58),
+    [`deck${d}.pfl`]: note(ch, 0x54),
+    [`deck${d}.keylock`]: note(ch, 0x1a),
+    [`deck${d}.vinyl`]: note(ch, 0x17),
+    [`deck${d}.slip`]: note(ch, 0x40),
+    [`deck${d}.reverse`]: note(ch, 0x38),
+    [`deck${d}.loop`]: note(ch, 0x14),
+    [`deck${d}.loopIn`]: note(ch, 0x10),
+    [`deck${d}.loopOut`]: note(ch, 0x11),
+    [`deck${d}.reloop`]: note(ch, 0x4d),
+    [`deck${d}.loopHalf`]: note(ch, 0x12),
+    [`deck${d}.loopDouble`]: note(ch, 0x13),
+    [`deck${d}.loadSide`]: note(6, ch === 0 ? 0x46 : 0x47),
+    [`deck${d}.jogTouch`]: note(ch, 0x36, { extra: [at("note", ch, 0x35)] }),
+    [`deck${d}.jog`]: cc(ch, 0x22, { enc: "offset64", res: 2048, extra: [at("cc", ch, 0x23), at("cc", ch, 0x21)] }),
+    [`deck${d}.pitch`]: cc(ch, 0x00, { lsb: 0x20, inv: true }),
+    [`deck${d}.volume`]: cc(ch, 0x13, { lsb: 0x33 }),
+    [`deck${d}.gain`]: cc(ch, 0x04, { lsb: 0x24 }),
+    [`deck${d}.eqHigh`]: cc(ch, 0x07, { lsb: 0x27 }),
+    [`deck${d}.eqMid`]: cc(ch, 0x0b, { lsb: 0x2b }),
+    [`deck${d}.eqLow`]: cc(ch, 0x0f, { lsb: 0x2f }),
+    [`deck${d}.filter`]: cc(6, ch === 0 ? 0x17 : 0x18, { lsb: ch === 0 ? 0x37 : 0x38 }),
+    // bloques de pads: HOT CUE 0x00, ROLL 0x10, SLICER 0x20, SAMPLER 0x30
+    ...pads(d, 7 + ch, [0x00, 0x10, 0x20, 0x30]),
+    ...pages(d, ch, { pageCue: 0x1b, pageRoll: 0x1e, pageSlicer: 0x20, pageSampler: 0x22 }),
+  })),
+  "mixer.crossfader": cc(6, 0x1f, { lsb: 0x3f }),
+});
+
 // ── Numark Mixtrack Pro FX / Platinum FX ───────────────────────────────
 // Deck 1 en canal 1, deck 2 en canal 2; pads en canales 5 y 6 (modo HOT
 // CUE); LOAD y crossfader en el canal 16. Jog en complemento a 2.
@@ -166,6 +205,14 @@ const RAW_PRESETS: MidiPreset[] = [
     match: /ddj[\s-]?flx4/,
     map: pioneerDdj(0x0c),
     notes: "Los pads hacen lo que muestra la pantalla; los botones de modo cambian la página. El volumen master es analógico (no manda MIDI).",
+  },
+  {
+    id: "pioneer-ddj-sx2",
+    name: "Pioneer DDJ-SX2",
+    match: /ddj[\s-]?sx2/,
+    map: pioneerSx2(),
+    notes:
+      "Usala en su modo normal (el de Serato), no en el modo MIDI. Los pads hacen lo que muestra la pantalla; HOT CUE, ROLL, SLICER y SAMPLER cambian la página. Decks 1 y 2.",
   },
   {
     id: "pioneer-ddj-400",
