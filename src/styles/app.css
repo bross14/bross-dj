@@ -4053,6 +4053,134 @@ button.ttab.yt.sel {
   color: var(--danger);
 }
 
+/* carpeta de un disco desconectado */
+.fitem.off .fname,
+.fitem.off .fcount,
+.fitem.off .fcaret {
+  opacity: 0.45;
+}
+
+.fitem .foff {
+  flex: none;
+  margin-left: 6px;
+  padding: 0 5px;
+  border: 1px solid var(--border-input);
+  border-radius: 2px;
+  color: var(--text-muted);
+  font-size: 9px;
+  letter-spacing: 0.04em;
+  line-height: 14px;
+}
+
+/* aviso de carpetas desconectadas, abajo del árbol */
+.drivebar {
+  position: sticky;
+  bottom: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
+  padding: 4px 6px 4px 8px;
+  border: 1px solid var(--border-input);
+  border-radius: 3px;
+  background: #151515;
+}
+
+.drivebar .db-text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text-muted);
+  font-size: 10px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.drivebar .db-btn {
+  flex: none;
+  height: 19px;
+  padding: 0 8px;
+  border: 1px solid var(--border-input);
+  border-radius: 2px;
+  background: #1c1c1c;
+  color: var(--text);
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  cursor: pointer;
+}
+
+.drivebar .db-btn:hover:not(:disabled) {
+  border-color: var(--accent);
+}
+
+.drivebar .db-btn:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+/* "Analizar carpeta": arriba de las columnas cuando hay una carpeta abierta */
+.analyzebar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 26px;
+  padding: 0 8px;
+  border-bottom: 1px solid var(--border);
+  background: #121212;
+}
+
+.analyzebar[hidden] {
+  display: none;
+}
+
+.analyzebar .ab-text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text-muted);
+  font-size: 10px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.analyzebar .ab-meter {
+  position: relative;
+  width: 120px;
+  height: 4px;
+  overflow: hidden;
+  border-radius: 2px;
+  background: #0b0b0b;
+}
+
+.analyzebar .ab-meter > span {
+  position: absolute;
+  inset: 0 auto 0 0;
+  background: var(--accent);
+}
+
+.analyzebar .ab-btn {
+  height: 19px;
+  padding: 0 10px;
+  border: 1px solid var(--border-input);
+  border-radius: 2px;
+  background: #1c1c1c;
+  color: var(--text);
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  cursor: pointer;
+}
+
+.analyzebar .ab-btn:hover:not(:disabled) {
+  border-color: var(--accent);
+}
+
+.analyzebar .ab-btn:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
 .tree-empty code {
   color: var(--cue);
   font-size: 10px;

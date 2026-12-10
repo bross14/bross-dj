@@ -67,6 +67,15 @@ interface BrowserProps {
   onSideRemove: (index: number) => void;
   onSideMove: (index: number, dir: -1 | 1) => void;
   onSideClear: () => void;
+  /** carpetas raíz cuyo disco no está conectado */
+  offlineFolders: string[];
+  onRelocateFolder: () => void;
+  /** "Actualizar rutas": busca ya los discos que cambiaron de letra */
+  onRefreshDrives: () => Promise<void>;
+  /** progreso de "Analizar carpeta" (null si no está corriendo) */
+  analyzing: { done: number; total: number } | null;
+  onAnalyzeFolder: (folder: string) => void;
+  onAnalyzeStop: () => void;
   /** para el deck de YouTube: su volumen sigue al crossfader y al master */
   crossfade: number;
   master: number;
@@ -127,7 +136,7 @@ function loadCols(): ColId[] {
 }
 
 /** Carpeta / + , carpeta / − , carpeta / ★ */
-function FolderIcon({ mark }: { mark: "plus" | "minus" | "star" }) {
+function FolderIcon({ mark }: { mark: "plus" | "minus" | "star" | "move" }) {
   return (
     <svg className="fico" viewBox="0 0 20 20" width="15" height="15" aria-hidden focusable="false">
       <path d="M2 5.4h5.1l1.6 1.9H18v9.3H2z" fill="currentColor" fillOpacity="0.16" />
@@ -143,6 +152,16 @@ function FolderIcon({ mark }: { mark: "plus" | "minus" | "star" }) {
       ) : null}
       {mark === "minus" ? (
         <path d="M7.6 11.8h4.8" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+      ) : null}
+      {mark === "move" ? (
+        <path
+          d="M7.2 11.8h5.4M10.6 9.8l2 2-2 2"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.5"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
       ) : null}
       {mark === "star" ? (
         <path
@@ -268,6 +287,7 @@ function BrowserImpl(props: BrowserProps) {
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
   const [cols, setCols] = useState<ColId[]>(loadCols);
   const [colMenu, setColMenu] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
   const [sort, setSort] = useState<{ col: ColId; dir: 1 | -1 } | null>(null);
   const [scrollTop, setScrollTop] = useState(0);
   const [viewH, setViewH] = useState(200);
@@ -505,10 +525,13 @@ function BrowserImpl(props: BrowserProps) {
     const isCollapsed = collapsed.has(node.path);
     const selected = selectedFolder === node.path;
     const hasChildren = node.children.length > 0;
+    // disco desconectado: la carpeta y todo lo que tiene adentro en gris
+    const offline = props.offlineFolders.some((o) => isInside(node.path, o));
+    const offlineRoot = offline && props.offlineFolders.includes(node.path);
     return (
       <div key={node.path}>
         <div
-          className={`fitem${selected ? " sel" : ""}`}
+          className={`fitem${selected ? " sel" : ""}${offline ? " off" : ""}`}
           style={{ paddingLeft: 6 + depth * 13 }}
           role="treeitem"
           aria-selected={selected}
@@ -521,7 +544,7 @@ function BrowserImpl(props: BrowserProps) {
               onSource(selected ? { kind: "all" } : { kind: "folder", path: node.path });
             }
           }}
-          title={node.path}
+          title={offline ? `${node.path} · disco desconectado` : node.path}
         >
           <span
             className={`fcaret${hasChildren ? "" : " empty"}${isCollapsed ? " closed" : ""}`}
@@ -540,6 +563,7 @@ function BrowserImpl(props: BrowserProps) {
           <span className="fname" data-no-i18n>
             {node.name}
           </span>
+          {offlineRoot ? <span className="foff">desconectado</span> : null}
           {node.count > 0 ? <span className="fcount">{node.count}</span> : null}
         </div>
         {hasChildren && !isCollapsed ? node.children.map((c) => renderNode(c, depth + 1)) : null}
@@ -770,6 +794,16 @@ function BrowserImpl(props: BrowserProps) {
   const current = source.kind === "playlist" ? playlists.find((p) => p.id === source.id) : undefined;
   const playlistName = current?.name ?? null;
   const filterList = current?.kind === "filter" ? current : null;
+  // temas de la carpeta abierta que todavía no tienen tempo ni tonalidad
+  const folderPath = source.kind === "folder" ? source.path : null;
+  const unanalyzed = useMemo(
+    () =>
+      folderPath
+        ? tracks.filter((t) => t.sourcePath && !t.analysis && t.dir && isInside(t.dir, folderPath)).length
+        : 0,
+    [tracks, folderPath],
+  );
+  const analyzing = props.analyzing;
   const filterState = filterList ? tryParseFilter(filterList.filter ?? "") : null;
 
   return (
@@ -872,6 +906,16 @@ function BrowserImpl(props: BrowserProps) {
                     aria-label="Quitar carpeta"
                   >
                     <FolderIcon mark="minus" />
+                  </button>
+                  <button
+                    type="button"
+                    className="tbtn"
+                    onClick={props.onRelocateFolder}
+                    disabled={!selectedFolder || busy}
+                    title="Reubicar carpeta: elegí dónde está ahora la música (si la moviste o copiaste a otro disco)"
+                    aria-label="Reubicar carpeta"
+                  >
+                    <FolderIcon mark="move" />
                   </button>
                   <button
                     type="button"
@@ -1063,6 +1107,31 @@ function BrowserImpl(props: BrowserProps) {
                 ) : null}
               </>
             )}
+            {tab === "browser" && props.offlineFolders.length ? (
+              <div className="drivebar">
+                <span className="db-text">
+                  {props.offlineFolders.length === 1
+                    ? "1 carpeta desconectada"
+                    : `${props.offlineFolders.length} carpetas desconectadas`}
+                </span>
+                <button
+                  type="button"
+                  className="db-btn"
+                  disabled={refreshing}
+                  title="Busca el pendrive o disco en todas las letras de unidad y actualiza las rutas de sus carpetas"
+                  onClick={async () => {
+                    setRefreshing(true);
+                    try {
+                      await props.onRefreshDrives();
+                    } finally {
+                      setRefreshing(false);
+                    }
+                  }}
+                >
+                  {refreshing ? "BUSCANDO…" : "ACTUALIZAR RUTAS"}
+                </button>
+              </div>
+            ) : null}
             {scan ? (
               <div className="scanline">
                 Importando {scan.done} / {scan.total}…
@@ -1102,6 +1171,38 @@ function BrowserImpl(props: BrowserProps) {
               <span className={`fb-help${filterState?.error ? " bad" : ""}`} title={FILTER_HELP}>
                 {filterState?.error ?? `${rows.length} pistas · ?`}
               </span>
+            </div>
+          ) : null}
+          {folderPath || analyzing ? (
+            <div className="analyzebar" hidden={external}>
+              {analyzing ? (
+                <>
+                  <span className="ab-text">
+                    Analizando {analyzing.done} / {analyzing.total}…
+                  </span>
+                  <span className="ab-meter" aria-hidden="true">
+                    <span style={{ width: `${(analyzing.done / Math.max(1, analyzing.total)) * 100}%` }} />
+                  </span>
+                  <button type="button" className="ab-btn" onClick={props.onAnalyzeStop}>
+                    DETENER
+                  </button>
+                </>
+              ) : (
+                <>
+                  <span className="ab-text">
+                    {unanalyzed ? `${unanalyzed} temas sin analizar` : "Carpeta analizada"}
+                  </span>
+                  <button
+                    type="button"
+                    className="ab-btn"
+                    disabled={!unanalyzed}
+                    title="Calcula tempo (BPM) y tonalidad de los temas de esta carpeta y los guarda en la biblioteca"
+                    onClick={() => folderPath && props.onAnalyzeFolder(folderPath)}
+                  >
+                    ANALIZAR CARPETA
+                  </button>
+                </>
+              )}
             </div>
           ) : null}
           <div className="fhead" hidden={external}>

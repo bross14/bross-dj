@@ -26,6 +26,9 @@ contextBridge.exposeInMainWorld("bross", {
   readSidecar: (file, ext) => ipcRenderer.invoke("bross:read-sidecar", file, ext),
   screenFullscreen: (on) => ipcRenderer.invoke("bross:screen-fullscreen", on),
   registerRoots: (dirs) => ipcRenderer.invoke("bross:register-roots", dirs),
+  relocateDrives: () => ipcRenderer.invoke("bross:relocate-drives"),
+  foldersOnline: (dirs) => ipcRenderer.invoke("bross:folders-online", dirs),
+  relocateFolder: (from, samples) => ipcRenderer.invoke("bross:relocate-folder", from, samples),
   pathForFile: (file) => {
     try {
       return webUtils.getPathForFile(file) || null;

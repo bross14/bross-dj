@@ -20,6 +20,7 @@ import {
 import { Browser, type BrowseSource } from "./components/Browser";
 import { Settings } from "./components/Settings";
 import { useTagScan } from "./hooks/useTagScan";
+import { useDrives } from "./hooks/useDrives";
 import { useSampler } from "./hooks/useSampler";
 import { useMidiController } from "./hooks/useMidiController";
 import { useRecording } from "./hooks/useRecording";
@@ -67,7 +68,9 @@ import {
   type DeckRuntime,
   type InsertFxConfig,
   type LibraryTrack,
+  withTags,
 } from "./engine/audio";
+import { readTagsFromRegions, type TrackTags } from "./engine/tags";
 import {
   isInside,
   loadLibrary,
@@ -75,6 +78,7 @@ import {
   parseStoredLibrary,
   toStoredLibrary,
   playlistDescendants,
+  moveTracks,
   restoreTracks,
   saveLibrary,
   type EditableTags,
@@ -293,6 +297,7 @@ export default function App() {
   }, []);
 
   useTagScan({ tracksRef, setTracks });
+  const drives = useDrives({ folders, setFolders, setTracks, setSource, notify });
 
   // ajustes guardados: dispositivos de audio + atajos
   useEffect(() => {
@@ -531,11 +536,20 @@ export default function App() {
       let ready: LibraryTrack | null;
       try {
         ready = await hydrateTrack(track);
+        if (!ready && track.sourcePath) {
+          // ¿el disco volvió con otra letra? se actualiza y se reintenta
+          const moves = await drives.check();
+          const moved = moveTracks([track], moves)[0];
+          if (moved !== track) ready = await hydrateTrack(moved);
+        }
       } finally {
         setLoadingDeck((prev) => ({ ...prev, [deck]: null }));
       }
       if (!ready) {
-        window.alert(`No se pudo abrir "${track.fileName}". Revisá que el archivo siga en su carpeta.`);
+        window.alert(
+          `No se pudo abrir "${track.fileName}". Revisá que el disco esté conectado y que el archivo siga en su carpeta. ` +
+            `Si la música cambió de lugar, elegí la carpeta y usá "Reubicar carpeta".`,
+        );
         return;
       }
       engine.loadTrack(deck, ready);
@@ -549,7 +563,7 @@ export default function App() {
         setTracks((prev) => prev.map((t) => (t.id === ready.id ? { ...t, analysis } : t)));
       });
     },
-    [engine, hydrateTrack],
+    [engine, hydrateTrack, drives.check],
   );
 
   /** Agrega una carpeta con todas sus subcarpetas y su música. */
@@ -595,25 +609,45 @@ export default function App() {
       return;
     }
 
+    if (scanRes.truncated) {
+      notify(`La carpeta tiene más de ${scanRes.files.length} temas: se agregaron los primeros. Agregá las subcarpetas por separado para el resto.`);
+    }
+
+    // solo se leen las etiquetas (principio y final de cada archivo): la
+    // carpeta aparece enseguida aunque sea un disco de 1 TB. El tempo y la
+    // tonalidad se calculan al cargar el tema en un deck o con "Analizar carpeta".
     setBusy(true);
     setScan({ done: 0, total: files.length });
     const imported: LibraryTrack[] = [];
     try {
       for (let i = 0; i < files.length; i++) {
         const file = files[i];
+        let tags: TrackTags = {};
         try {
-          const data = await bridge.readFile(file.path);
-          if (!data) throw new Error("sin datos");
-          const buf = data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength) as ArrayBuffer;
-          const track = await engine.importLight(file.name, buf, {
-            sourcePath: file.path,
-            dir: file.dir,
-          });
-          imported.push(track);
+          const region = bridge.readTagRegion ? await bridge.readTagRegion(file.path) : null;
+          if (region) tags = readTagsFromRegions(region.head, region.tail);
         } catch {
-          /* archivo ilegible o códec no soportado: se omite */
+          /* sin etiquetas legibles: título y artista salen del nombre */
         }
-        setScan({ done: i + 1, total: files.length });
+        imported.push(
+          withTags(
+            {
+              id: crypto.randomUUID(),
+              fileName: file.name,
+              title: "",
+              artist: "",
+              duration: 0,
+              peaks: [] as number[],
+              bands: null,
+              buffer: null,
+              analysis: null,
+              sourcePath: file.path,
+              dir: file.dir,
+            },
+            tags,
+          ),
+        );
+        if ((i + 1) % 50 === 0 || i + 1 === files.length) setScan({ done: i + 1, total: files.length });
       }
     } finally {
       setTracks((prev) => {
@@ -624,6 +658,94 @@ export default function App() {
       setScan(null);
     }
   }, [engine, notify]);
+
+  // "Analizar carpeta": tempo y tonalidad de los temas que todavía no los tienen
+  const [analyzing, setAnalyzing] = useState<{ done: number; total: number } | null>(null);
+  const analyzeStop = useRef(false);
+
+  const handleAnalyzeFolder = useCallback(
+    async (folder: string) => {
+      const bridge = window.bross;
+      if (!bridge || analyzing) return;
+      const ids = tracksRef.current
+        .filter((t) => t.sourcePath && !t.analysis && t.dir && isInside(t.dir, folder))
+        .map((t) => t.id);
+      if (!ids.length) {
+        notify("Todos los temas de esta carpeta ya están analizados");
+        return;
+      }
+      analyzeStop.current = false;
+      setAnalyzing({ done: 0, total: ids.length });
+      // se guardan de a tandas para no reescribir la biblioteca por cada tema
+      let batch = new Map<string, Partial<LibraryTrack>>();
+      const flush = () => {
+        if (!batch.size) return;
+        const done = batch;
+        batch = new Map();
+        setTracks((prev) => prev.map((t) => (done.has(t.id) ? { ...t, ...done.get(t.id) } : t)));
+      };
+      let failed = 0;
+      let i = 0;
+      try {
+        for (; i < ids.length; i++) {
+          if (analyzeStop.current) break;
+          const t = tracksRef.current.find((x) => x.id === ids[i]);
+          // cargado en un deck mientras tanto: ya se analizó ahí
+          if (!t?.sourcePath || t.analysis) continue;
+          try {
+            const data = await bridge.readFile(t.sourcePath);
+            if (!data) throw new Error("sin datos");
+            const buf = data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength) as ArrayBuffer;
+            const res = await engine.analyzeData(t.id, buf);
+            if (!res.analysis) throw new Error("sin análisis");
+            batch.set(t.id, { analysis: res.analysis, duration: t.duration || res.duration });
+          } catch {
+            failed++;
+          }
+          if (batch.size >= 10) flush();
+          setAnalyzing({ done: i + 1, total: ids.length });
+        }
+      } finally {
+        flush();
+        setAnalyzing(null);
+      }
+      const stopped = analyzeStop.current ? " (detenido)" : "";
+      notify(
+        `Análisis${stopped}: ${i - failed} temas listos` + (failed ? ` · ${failed} no se pudieron leer` : ""),
+      );
+    },
+    [analyzing, engine, notify],
+  );
+
+  const handleAnalyzeStop = useCallback(() => {
+    analyzeStop.current = true;
+  }, []);
+
+  /** "Reubicar carpeta": la música se movió o el disco se formateó/copió. */
+  const handleRelocateFolder = useCallback(async () => {
+    const bridge = window.bross;
+    if (source.kind !== "folder" || !bridge?.relocateFolder) return;
+    const from = source.path;
+    const samples = tracksRef.current
+      .filter((t) => t.sourcePath && t.dir && isInside(t.dir, from))
+      .slice(0, 20)
+      .map((t) => t.sourcePath!);
+    let res: Awaited<ReturnType<NonNullable<typeof bridge.relocateFolder>>>;
+    try {
+      res = await bridge.relocateFolder(from, samples);
+    } catch {
+      notify("No se pudo reubicar la carpeta");
+      return;
+    }
+    if (!res) return;
+    if ("error" in res) {
+      notify(res.error);
+      return;
+    }
+    drives.apply([res]);
+    notify(`Carpeta reubicada en ${res.to}`);
+    void drives.check();
+  }, [source, drives, notify]);
 
   /** Quita del navegador la carpeta seleccionada, sus subcarpetas y sus pistas. */
   const handleRemoveFolder = useCallback(() => {
@@ -1825,6 +1947,12 @@ export default function App() {
           onSideRemove={handleSideRemove}
           onSideMove={handleSideMove}
           onSideClear={handleSideClear}
+          offlineFolders={drives.offline}
+          onRelocateFolder={handleRelocateFolder}
+          onRefreshDrives={drives.refresh}
+          analyzing={analyzing}
+          onAnalyzeFolder={handleAnalyzeFolder}
+          onAnalyzeStop={handleAnalyzeStop}
           crossfade={crossfade}
           master={master}
           notify={notify}

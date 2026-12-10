@@ -5,7 +5,7 @@ import os from "os";
 import path from "path";
 import { afterAll, describe, expect, it } from "vitest";
 import { evalFilter, parseFilter, tryParseFilter, type FilterTrack } from "../src/filterDsl";
-import { historyTree, mergeLibrary, playStats, playlistDescendants, suggestFromHistory, type Playlist, type StoredLibrary } from "../src/library";
+import { historyTree, mergeLibrary, moveFolders, movePath, moveTracks, playStats, playlistDescendants, suggestFromHistory, type Playlist, type StoredLibrary } from "../src/library";
 
 const require = createRequire(import.meta.url);
 const root = path.resolve(__dirname, "..");
@@ -193,5 +193,44 @@ describe("sugerencias y sincronización", () => {
     expect(m.history.map((x) => x.at)).toEqual([1, 5]);
     expect(m.folders).toHaveLength(1);
     expect(m.sidelist).toEqual(["1"]);
+  });
+});
+
+describe("carpetas que cambian de lugar", () => {
+  it("movePath respeta los límites de carpeta", () => {
+    expect(movePath("E:\\Musica\\a.mp3", "E:\\", "F:\\")).toBe("F:\\Musica\\a.mp3");
+    expect(movePath("E:\\Musica", "E:\\Musica", "D:\\Copia")).toBe("D:\\Copia");
+    expect(movePath("E:\\MusicaVieja\\a.mp3", "E:\\Musica", "D:\\Copia")).toBe("E:\\MusicaVieja\\a.mp3");
+  });
+
+  it("mueve carpetas y pistas sin perder el resto de los datos", () => {
+    const moves = [{ from: "E:\\Musica", to: "F:\\Musica" }];
+    const folders = moveFolders(
+      [
+        { path: "E:\\Musica", name: "Musica", parent: null, favorite: true },
+        { path: "E:\\Musica\\House", name: "House", parent: "E:\\Musica", favorite: false },
+        { path: "C:\\Otra", name: "Otra", parent: null, favorite: false },
+      ],
+      moves,
+    );
+    expect(folders.map((f) => [f.path, f.parent, f.favorite])).toEqual([
+      ["F:\\Musica", null, true],
+      ["F:\\Musica\\House", "F:\\Musica", false],
+      ["C:\\Otra", null, false],
+    ]);
+    const analysis = { bpm: 124 };
+    const [t] = moveTracks([{ id: "x", sourcePath: "E:\\Musica\\House\\a.mp3", dir: "E:\\Musica\\House", analysis }], moves);
+    expect(t).toEqual({ id: "x", sourcePath: "F:\\Musica\\House\\a.mp3", dir: "F:\\Musica\\House", analysis });
+  });
+
+  it("si la carpeta ya estaba con la ruta nueva, no la duplica", () => {
+    const out = moveFolders(
+      [
+        { path: "F:\\Musica", name: "Musica", parent: null, favorite: false },
+        { path: "E:\\Musica", name: "Musica", parent: null, favorite: false },
+      ],
+      [{ from: "E:\\Musica", to: "F:\\Musica" }],
+    );
+    expect(out).toHaveLength(1);
   });
 });

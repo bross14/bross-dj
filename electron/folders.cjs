@@ -22,11 +22,17 @@ const SKIP_DIRS = new Set([
   "appdata", "windows", "program files", "program files (x86)",
 ]);
 
-const MAX_FILES = 5000;
+// alcanza para un disco de 1 TB lleno de MP3 (~100.000 temas); como al
+// agregar una carpeta solo se leen las etiquetas, no hace falta un tope bajo
+const MAX_FILES = 250000;
 const MAX_DEPTH = 16;
 
 async function walk(dir, parent, out, depth = 0) {
-  if (depth > MAX_DEPTH || out.files.length >= MAX_FILES) return;
+  if (depth > MAX_DEPTH) return;
+  if (out.files.length >= MAX_FILES) {
+    out.truncated = true;
+    return;
+  }
   let entries;
   try {
     entries = await fs.readdir(dir, { withFileTypes: true });
@@ -39,7 +45,10 @@ async function walk(dir, parent, out, depth = 0) {
     parent,
   });
   for (const entry of entries) {
-    if (out.files.length >= MAX_FILES) return;
+    if (out.files.length >= MAX_FILES) {
+      out.truncated = true;
+      return;
+    }
     if (entry.name.startsWith(".")) continue;
     const full = path.join(dir, entry.name);
     if (entry.isDirectory()) {
@@ -65,10 +74,53 @@ function isWithin(child, root) {
   return c.startsWith(r.endsWith(path.sep) ? r : r + path.sep);
 }
 
+// ── discos externos ─────────────────────────────────────────────────────
+// Windows puede darle otra letra a un pendrive o disco cada vez que se
+// conecta. El número de serie del volumen (fs.stat().dev en Windows) no
+// cambia, así que se guarda por unidad para reconocer el disco en su letra nueva.
+
+const LETTERS = "CDEFGHIJKLMNOPQRSTUVWXYZ".split("");
+
+/** "E:\\" para rutas con letra de unidad; null para rutas de red u otros sistemas. */
+function driveOf(p) {
+  const root = path.win32.parse(path.win32.resolve(p)).root;
+  return /^[a-z]:\\$/i.test(root) ? root.toUpperCase() : null;
+}
+
+/** Número de serie del volumen montado en `drive`, o null si no hay disco. */
+async function serialOf(drive) {
+  try {
+    return (await fs.stat(drive)).dev;
+  } catch {
+    return null;
+  }
+}
+
+/** Cambia el principio `from` de una ruta por `to` (las dos son carpetas). */
+function swapPrefix(p, from, to) {
+  if (!isWithin(p, from)) return p;
+  const rest = path.resolve(p).slice(path.resolve(from).length).replace(/^[\\/]+/, "");
+  return rest ? path.join(to, rest) : path.resolve(to);
+}
+
+async function exists(p) {
+  try {
+    await fs.access(p);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /** Lista persistente de carpetas autorizadas por el usuario. */
 function createRootStore(file) {
   let roots = [];
   let existed = false;
+  // carpeta autorizada → número de serie del disco donde está. Archivo
+  // aparte: el de carpetas sigue siendo una lista simple (compatible con
+  // versiones anteriores de la app).
+  const serialsFile = file ? path.join(path.dirname(file), "music-volumes.json") : null;
+  let serials = {};
   if (file) {
     try {
       const parsed = JSON.parse(fsSync.readFileSync(file, "utf8"));
@@ -77,16 +129,39 @@ function createRootStore(file) {
     } catch {
       /* primera vez o archivo dañado */
     }
+    try {
+      const parsed = JSON.parse(fsSync.readFileSync(serialsFile, "utf8"));
+      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+        for (const [k, v] of Object.entries(parsed)) if (typeof v === "number") serials[k] = v;
+      }
+    } catch {
+      /* todavía no se guardó ninguno */
+    }
   }
   const save = () => {
     if (!file) return;
     try {
       fsSync.mkdirSync(path.dirname(file), { recursive: true });
       fsSync.writeFileSync(file, JSON.stringify(roots, null, 2));
+      if (serialsFile) fsSync.writeFileSync(serialsFile, JSON.stringify(serials, null, 2));
       existed = true;
     } catch (e) {
       console.warn("No se pudo guardar la lista de carpetas", e);
     }
+  };
+  const serialKey = (r) => Object.keys(serials).find((k) => norm(k) === norm(r));
+  /** Anota el disco de las carpetas que todavía no lo tienen y están conectadas. */
+  const learn = async () => {
+    let changed = false;
+    for (const r of roots) {
+      const drive = driveOf(r);
+      if (!drive || serialKey(r) != null || !(await exists(r))) continue;
+      const s = await serialOf(drive);
+      if (s == null) continue;
+      serials[r] = s;
+      changed = true;
+    }
+    if (changed) save();
   };
   // guarda la ruta tal cual y su destino real (carpetas que son accesos
   // directos o junctions, como Música dentro de OneDrive)
@@ -98,7 +173,30 @@ function createRootStore(file) {
     } catch {
       /* la carpeta ya no existe */
     }
-    for (const v of variants) if (!roots.some((x) => norm(x) === norm(v))) roots.push(v);
+    for (const v of variants) {
+      if (!roots.some((x) => norm(x) === norm(v))) roots.push(v);
+      // recién elegida: el disco es el que está ahora en esa letra
+      const drive = driveOf(v);
+      if (drive) {
+        try {
+          const old = serialKey(v);
+          if (old != null) delete serials[old];
+          serials[v] = fsSync.statSync(drive).dev;
+        } catch {
+          /* unidad sin disco */
+        }
+      }
+    }
+  };
+  /** Disco que se espera para una ruta: el de la carpeta autorizada más específica. */
+  const expected = (p) => {
+    let best = null;
+    for (const r of roots) {
+      const k = serialKey(r);
+      if (k == null || !isWithin(p, r)) continue;
+      if (!best || r.length > best.root.length) best = { root: r, serial: serials[k] };
+    }
+    return best;
   };
   return {
     get existed() {
@@ -120,6 +218,65 @@ function createRootStore(file) {
       }
       save();
       return true;
+    },
+    learn,
+    /**
+     * Busca las carpetas cuyo disco cambió de letra. Se reconoce el disco si en
+     * otra letra hay un volumen con el mismo número de serie y además la
+     * carpeta está en el mismo lugar (por si dos discos clonados comparten el
+     * serial). Actualiza las carpetas autorizadas y devuelve los cambios
+     * ({ from, to } por carpeta) para que la UI los aplique a la biblioteca.
+     */
+    async relocate() {
+      await learn();
+      const moves = [];
+      const here = new Map(); // letra → serial, una sola lectura por letra
+      const serialAt = async (d) => {
+        if (!here.has(d)) here.set(d, await serialOf(d));
+        return here.get(d);
+      };
+      for (const r of [...roots]) {
+        const k = serialKey(r);
+        const drive = driveOf(r);
+        if (k == null || !drive) continue;
+        const serial = serials[k];
+        if ((await serialAt(drive)) === serial) continue; // sigue en su letra
+        for (const letter of LETTERS) {
+          const cand = `${letter}:\\`;
+          if (cand === drive || (await serialAt(cand)) !== serial) continue;
+          const to = swapPrefix(r, drive, cand);
+          if (!(await exists(to))) continue;
+          moves.push({ from: r, to });
+          delete serials[k];
+          serials[to] = serial;
+          break;
+        }
+      }
+      if (!moves.length) return moves;
+      roots = roots.map((r) => moves.find((m) => norm(m.from) === norm(r))?.to ?? r);
+      // sin repetidos (la carpeta pudo agregarse también con la letra nueva)
+      roots = roots.filter((r, i) => roots.findIndex((x) => norm(x) === norm(r)) === i);
+      save();
+      return moves;
+    },
+    /** ¿Está conectada cada carpeta? (solo carpetas autorizadas) */
+    async online(dirs) {
+      const out = [];
+      for (const d of dirs) {
+        if (typeof d !== "string" || !roots.some((root) => isWithin(d, root))) {
+          out.push(false);
+          continue;
+        }
+        // otro disco en esa letra no cuenta como conectado
+        const exp = expected(d);
+        const drive = driveOf(d);
+        if (exp && drive && (await serialOf(drive)) !== exp.serial) {
+          out.push(false);
+          continue;
+        }
+        out.push(await exists(d));
+      }
+      return out;
     },
   };
 }
@@ -163,6 +320,39 @@ function registerFolderIpc(ipcMain, dialog, BrowserWindow, storeFile) {
   ipcMain.handle("bross:register-roots", (_event, dirs) => {
     if (!Array.isArray(dirs)) return false;
     return store.migrate(dirs);
+  });
+
+  // discos que volvieron con otra letra (se busca por número de serie)
+  ipcMain.handle("bross:relocate-drives", () => store.relocate());
+
+  // qué carpetas de la biblioteca están conectadas ahora
+  ipcMain.handle("bross:folders-online", (_event, dirs) => {
+    if (!Array.isArray(dirs)) return [];
+    return store.online(dirs.slice(0, 500));
+  });
+
+  // "Reubicar carpeta": el DJ elige dónde está ahora. Se acepta si al menos la
+  // mitad de los temas de muestra están en el mismo lugar dentro de la nueva.
+  ipcMain.handle("bross:relocate-folder", async (event, from, samples) => {
+    if (typeof from !== "string" || !path.isAbsolute(from) || !Array.isArray(samples)) return null;
+    const win = BrowserWindow.fromWebContents(event.sender);
+    const res = await dialog.showOpenDialog(win, {
+      title: `¿Dónde está ahora "${path.basename(from) || from}"?`,
+      buttonLabel: "Usar esta carpeta",
+      properties: ["openDirectory"],
+    });
+    if (res.canceled || !res.filePaths.length) return null;
+    const to = res.filePaths[0];
+    const list = samples.filter((s) => typeof s === "string" && isWithin(s, from)).slice(0, 20);
+    if (list.length) {
+      let found = 0;
+      for (const s of list) if (await exists(swapPrefix(s, from, to))) found++;
+      if (found < Math.ceil(list.length / 2)) {
+        return { error: `En esa carpeta no están los temas de "${path.basename(from) || from}"` };
+      }
+    }
+    store.add(to);
+    return { from, to };
   });
 
   ipcMain.handle("bross:scan-folder", async (_event, dir) => {
@@ -263,4 +453,4 @@ function registerFolderIpc(ipcMain, dialog, BrowserWindow, storeFile) {
   return store;
 }
 
-module.exports = { registerFolderIpc, walk, isWithin, createRootStore, AUDIO_EXT, MAX_FILES, MAX_DEPTH };
+module.exports = { registerFolderIpc, walk, isWithin, createRootStore, driveOf, swapPrefix, AUDIO_EXT, MAX_FILES, MAX_DEPTH };

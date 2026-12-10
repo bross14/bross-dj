@@ -8,7 +8,8 @@ import { afterAll, describe, expect, it } from "vitest";
 
 const require = createRequire(import.meta.url);
 const root = path.resolve(__dirname, "..");
-const { isWithin, createRootStore } = require(path.join(root, "electron/folders.cjs"));
+import { execFileSync } from "child_process";
+const { isWithin, createRootStore, driveOf, swapPrefix } = require(path.join(root, "electron/folders.cjs"));
 const { serveDist } = require(path.join(root, "electron/serve.cjs"));
 const { wavHeader } = require(path.join(root, "electron/recorder.cjs"));
 
@@ -28,6 +29,64 @@ describe("carpetas autorizadas", () => {
     expect(store.migrate(["C:\\"])).toBe(false);
     expect(store.allows(path.join(tmp, "A", "b.mp3"))).toBe(true);
     expect(store.allows("C:\\Windows\\x.mp3")).toBe(false);
+  });
+});
+
+describe("discos que cambian de letra", () => {
+  it("driveOf y swapPrefix", () => {
+    expect(driveOf("e:\\Musica\\a.mp3")).toBe("E:\\");
+    expect(driveOf("\\\\servidor\\musica")).toBe(null);
+    expect(swapPrefix("E:\\Musica\\House\\a.mp3", "E:\\", "F:\\")).toBe("F:\\Musica\\House\\a.mp3");
+    expect(swapPrefix("E:\\Musica", "E:\\Musica", "D:\\Copia")).toBe("D:\\Copia");
+    expect(swapPrefix("E:\\Otra\\a.mp3", "E:\\Musica", "D:\\Copia")).toBe("E:\\Otra\\a.mp3");
+  });
+
+  // simula un pendrive con subst: la misma carpeta montada con una letra y
+  // después con otra (mismo número de serie, porque es el mismo volumen)
+  const free = (skip = "") => {
+    for (const l of "ZYXWVUTSRQPONMLKJ") {
+      if (`${l}:` !== skip && !fs.existsSync(`${l}:\\`)) return `${l}:`;
+    }
+    return null;
+  };
+  const subst = (...args: string[]) => execFileSync("subst", args, { stdio: "ignore" });
+  it.runIf(process.platform === "win32")("reconoce el disco en su letra nueva y actualiza la carpeta", async () => {
+    const usb = path.join(tmp, "usb");
+    fs.mkdirSync(path.join(usb, "Musica"), { recursive: true });
+    fs.writeFileSync(path.join(usb, "Musica", "a.mp3"), "x");
+    const first = free();
+    if (!first) return;
+    subst(first, usb);
+    let second: string | null = null;
+    try {
+      const file = path.join(tmp, "roots-usb.json");
+      const store = createRootStore(file);
+      store.add(`${first}\\Musica`);
+      expect(await store.online([`${first}\\Musica`])).toEqual([true]);
+      // se desconecta y vuelve con otra letra
+      subst(first, "/D");
+      expect(await store.online([`${first}\\Musica`])).toEqual([false]);
+      second = free(first);
+      if (!second) return;
+      subst(second, usb);
+      // se relee del archivo, como al abrir la app de nuevo
+      const again = createRootStore(file);
+      const moves = await again.relocate();
+      expect(moves).toEqual([{ from: `${first}\\Musica`, to: `${second}\\Musica` }]);
+      expect(again.allows(`${second}\\Musica\\a.mp3`)).toBe(true);
+      expect(again.allows(`${first}\\Musica\\a.mp3`)).toBe(false);
+      expect(await again.online([`${second}\\Musica`])).toEqual([true]);
+      // sin cambios, no hay nada que mover
+      expect(await again.relocate()).toEqual([]);
+    } finally {
+      for (const l of [first, second]) {
+        try {
+          if (l) subst(l, "/D");
+        } catch {
+          /* ya estaba desmontada */
+        }
+      }
+    }
   });
 });
 

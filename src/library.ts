@@ -18,6 +18,8 @@ export interface BrossBridge {
   scanFolder(dir: string): Promise<{
     folders: { path: string; name: string; parent: string | null }[];
     files: { path: string; name: string; dir: string }[];
+    /** se llegó al tope de archivos y quedaron temas sin agregar */
+    truncated?: boolean;
   } | null>;
   readFile(file: string): Promise<Uint8Array | null>;
   /** principio (512 KB) y final (128 KB) del archivo, para las etiquetas */
@@ -30,6 +32,12 @@ export interface BrossBridge {
   writeTags?(file: string, tags: EditableTags): Promise<{ ok: boolean; error?: string }>;
   /** migración única: autoriza las carpetas ya guardadas en la biblioteca */
   registerRoots?(dirs: string[]): Promise<boolean>;
+  /** carpetas cuyo disco volvió con otra letra (por número de serie) */
+  relocateDrives?(): Promise<PathMove[]>;
+  /** qué carpetas están conectadas ahora (mismo orden que `dirs`) */
+  foldersOnline?(dirs: string[]): Promise<boolean[]>;
+  /** "Reubicar carpeta": el DJ elige dónde está ahora */
+  relocateFolder?(from: string, samples: string[]): Promise<PathMove | { error: string } | null>;
   /** ruta real de un File elegido con el selector o arrastrado */
   pathForFile?(file: File): string | null;
   /** autoriza archivos sueltos para poder releerlos en otra sesión */
@@ -273,6 +281,62 @@ export function isInside(child: string, root: string): boolean {
   const a = norm(child);
   const b = norm(root);
   return a === b || a.startsWith(b + "\\") || a.startsWith(b + "/");
+}
+
+/** Una carpeta que cambió de lugar (otra letra de unidad o reubicada a mano). */
+export interface PathMove {
+  from: string;
+  to: string;
+}
+
+/** Cambia el principio `from` de una ruta por `to`; si no está adentro, la deja igual. */
+export function movePath(p: string, from: string, to: string): string {
+  if (!isInside(p, from)) return p;
+  const base = from.replace(/[\\/]+$/, "");
+  const rest = p.slice(base.length).replace(/^[\\/]+/, "");
+  if (!rest) return to;
+  return to.endsWith("\\") || to.endsWith("/") ? to + rest : `${to}\\${rest}`;
+}
+
+function applyMoves(p: string, moves: PathMove[]): string {
+  // la carpeta más específica primero (una subcarpeta reubicada aparte)
+  const m = moves
+    .filter((x) => isInside(p, x.from))
+    .sort((a, b) => b.from.length - a.from.length)[0];
+  return m ? movePath(p, m.from, m.to) : p;
+}
+
+/** Aplica los cambios de lugar a las carpetas del navegador. */
+export function moveFolders(folders: LibraryFolder[], moves: PathMove[]): LibraryFolder[] {
+  if (!moves.length) return folders;
+  const out: LibraryFolder[] = [];
+  const seen = new Set<string>();
+  for (const f of folders) {
+    const path = applyMoves(f.path, moves);
+    const key = path.toLowerCase();
+    if (seen.has(key)) continue; // ya estaba agregada con la ruta nueva
+    seen.add(key);
+    if (path === f.path) {
+      out.push(f);
+      continue;
+    }
+    // la carpeta reubicada en sí toma el nombre de su carpeta nueva
+    const exact = moves.some((m) => m.from.replace(/[\\/]+$/, "").toLowerCase() === f.path.replace(/[\\/]+$/, "").toLowerCase());
+    const name = exact ? path.split(/[\\/]/).filter(Boolean).pop() ?? f.name : f.name;
+    out.push({ ...f, path, name, parent: f.parent ? applyMoves(f.parent, moves) : null });
+  }
+  return out;
+}
+
+/** Aplica los cambios de lugar a las pistas (conservan id, análisis y cues). */
+export function moveTracks<T extends { sourcePath?: string; dir?: string }>(tracks: T[], moves: PathMove[]): T[] {
+  if (!moves.length) return tracks;
+  return tracks.map((t) => {
+    if (!t.sourcePath && !t.dir) return t;
+    const sourcePath = t.sourcePath ? applyMoves(t.sourcePath, moves) : t.sourcePath;
+    const dir = t.dir ? applyMoves(t.dir, moves) : t.dir;
+    return sourcePath === t.sourcePath && dir === t.dir ? t : { ...t, sourcePath, dir };
+  });
 }
 
 function parseLibrary(raw: string | null | undefined): StoredLibrary | null {

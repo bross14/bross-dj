@@ -1613,30 +1613,9 @@ export class AudioEngine {
     extra: { sourcePath?: string; dir?: string } = {},
   ): Promise<LibraryTrack> {
     const tags = readTags(data);
-    let samples: Float32Array | null = null;
-    if (isLongMp3(new Uint8Array(data))) {
-      try {
-        samples = await decodeMp3Stream(data, { sampleRate: ANALYSIS_RATE, mono: true });
-      } catch {
-        samples = null;
-      }
-    }
-    let duration: number;
-    if (samples) {
-      duration = samples.length / ANALYSIS_RATE;
-    } else {
-      const buffer = await this.decode(this.analysisCtx(), data);
-      samples = buffer.getChannelData(0).slice();
-      duration = buffer.duration;
-    }
     const { title, artist } = withTags({ fileName }, tags);
     const id = crypto.randomUUID();
-    const res = await this.runJob(samples, ANALYSIS_RATE, {
-      waveform: false,
-      analyze: true,
-    });
-    const analysis = res?.analysis ?? null;
-    if (analysis) this.meta.set(id, analysis);
+    const { duration, analysis } = await this.analyzeData(id, data);
     return withTags(
       {
         id,
@@ -1653,6 +1632,39 @@ export class AudioEngine {
       },
       tags,
     );
+  }
+
+  /**
+   * Decodifica a la tasa de análisis y calcula BPM/tonalidad, sin dejar el PCM
+   * en memoria. Lo usan la importación y "Analizar carpeta".
+   */
+  async analyzeData(
+    trackId: string,
+    data: ArrayBuffer,
+  ): Promise<{ duration: number; analysis: TrackAnalysis | null }> {
+    let samples: Float32Array | null = null;
+    if (isLongMp3(new Uint8Array(data))) {
+      try {
+        samples = await decodeMp3Stream(data, { sampleRate: ANALYSIS_RATE, mono: true });
+      } catch {
+        samples = null;
+      }
+    }
+    let duration: number;
+    if (samples) {
+      duration = samples.length / ANALYSIS_RATE;
+    } else {
+      const buffer = await this.decode(this.analysisCtx(), data);
+      samples = buffer.getChannelData(0).slice();
+      duration = buffer.duration;
+    }
+    const res = await this.runJob(samples, ANALYSIS_RATE, {
+      waveform: false,
+      analyze: true,
+    });
+    const analysis = res?.analysis ?? null;
+    if (analysis) this.meta.set(trackId, analysis);
+    return { duration, analysis };
   }
 
   /** Decodifica a calidad completa una pista liviana para poder reproducirla. */
