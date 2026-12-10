@@ -32,6 +32,8 @@ export interface AudioPrefs {
   recInputGain: number;
   /** entrada de línea: escucharla por el master */
   lineInMonitor: boolean;
+  /** modo evento: avisar cortes de audio, no suspender la PC y confirmar al cerrar */
+  eventMode: boolean;
 }
 
 export type RecFormat = "wav" | "flac" | "mp3" | "ogg";
@@ -126,6 +128,7 @@ const DEFAULT_AUDIO: AudioPrefs = {
   recSource: "master",
   recInputGain: 1,
   lineInMonitor: false,
+  eventMode: false,
 };
 
 const STORAGE_KEY = "bross.settings.v1";
@@ -161,6 +164,7 @@ export function loadSettings(): AppSettings {
     if (!["master", "master+input", "system"].includes(audio.recSource)) audio.recSource = "master";
     audio.recSplit = !!audio.recSplit;
     audio.lineInMonitor = !!audio.lineInMonitor;
+    audio.eventMode = !!audio.eventMode;
     if (!Number.isFinite(audio.recInputGain)) audio.recInputGain = 1;
     audio.recInputGain = Math.max(0, Math.min(2, audio.recInputGain));
     for (const id of Object.keys(DEFAULT_SHORTCUTS) as ShortcutId[]) {

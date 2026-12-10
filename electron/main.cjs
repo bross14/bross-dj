@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, dialog, shell, session, desktopCapturer, protocol, screen, safeStorage } = require("electron");
+const { app, BrowserWindow, ipcMain, dialog, shell, session, desktopCapturer, protocol, screen, safeStorage, powerSaveBlocker } = require("electron");
 const { registerMediaScheme, handleMediaProtocol } = require("./media.cjs");
 const path = require("path");
 const { registerFolderIpc } = require("./folders.cjs");
@@ -22,6 +22,17 @@ const devURL = process.env.VITE_DEV_SERVER_URL;
 let appURL = devURL ?? null;
 /** la ventana invisible de la migración no debe cerrar la app */
 let mainWindowOpened = false;
+/** modo evento: id del bloqueo de suspensión (null = apagado) */
+let eventBlocker = null;
+
+/** Modo evento: la PC y la pantalla no se suspenden mientras está encendido. */
+function setEventMode(on) {
+  if (on && eventBlocker === null) eventBlocker = powerSaveBlocker.start("prevent-display-sleep");
+  else if (!on && eventBlocker !== null) {
+    powerSaveBlocker.stop(eventBlocker);
+    eventBlocker = null;
+  }
+}
 
 // bross-media:// (video de las carpetas) tiene que declararse antes de "ready"
 registerMediaScheme(protocol);
@@ -56,6 +67,7 @@ app.whenReady().then(async () => {
       else w.maximize();
     } else if (action === "close") w.close();
   });
+  ipcMain.on("bross:event-mode", (_e, on) => setEventMode(!!on));
   ipcMain.handle("bross:win-is-maximized", (e) => !!BrowserWindow.fromWebContents(e.sender)?.isMaximized());
   // pantalla de video: a pantalla completa en el segundo monitor (o en el actual)
   ipcMain.handle("bross:screen-fullscreen", (_e, on) => {
@@ -155,6 +167,22 @@ function createWindow() {
   const sendWinState = () => {
     if (!win.isDestroyed()) win.webContents.send("bross:win-state", { maximized: win.isMaximized() });
   };
+  // modo evento: cerrar la ventana principal corta la música, se pide confirmar
+  win.on("close", (event) => {
+    if (eventBlocker === null) return;
+    const choice = dialog.showMessageBoxSync(win, {
+      type: "warning",
+      buttons: ["Seguir en BROSS DJ", "Cerrar igual"],
+      defaultId: 0,
+      cancelId: 0,
+      noLink: true,
+      title: "BROSS DJ",
+      message: "El modo evento está encendido",
+      detail: "Si cerrás BROSS DJ se corta la música. ¿Cerrar igual?",
+    });
+    if (choice === 0) event.preventDefault();
+    else setEventMode(false);
+  });
   win.on("maximize", sendWinState);
   win.on("unmaximize", sendWinState);
 

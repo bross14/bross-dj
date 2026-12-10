@@ -51,6 +51,35 @@ describe("grabación", () => {
     expect(rec.safeName('a<b>:c?. ')).toBe("a_b__c_");
   });
 
+  it("marca los cortes de audio en la hoja CUE y en la lista", () => {
+    const tracks = rec.normalizeTracks([{ sec: 0, title: "Uno", artist: "X" }], 120);
+    const glitches = rec.normalizeGlitches(
+      [
+        { sec: 90.5, ms: 42.4, events: 2 },
+        { sec: 12, ms: 10, events: 1 },
+        { sec: "x", ms: 5 },
+        { sec: 500, ms: 7, events: 1 },
+      ],
+      120,
+    );
+    expect(glitches).toEqual([
+      { sec: 12, ms: 10, events: 1 },
+      { sec: 90.5, ms: 42, events: 2 },
+      { sec: 120, ms: 7, events: 1 },
+    ]);
+    const cue = rec.buildCue("set.wav", "wav", tracks, glitches);
+    expect(cue).toContain("REM CORTE 01:30:37 42ms");
+    // los comentarios van antes de FILE y no cambian los temas
+    expect(cue.indexOf("REM CORTE")).toBeLessThan(cue.indexOf("FILE"));
+    expect(cue).toContain("INDEX 01 00:00:00");
+    const txt = rec.buildTracklist(tracks, glitches);
+    expect(txt).toContain("Cortes de audio durante la grabación:");
+    expect(txt).toContain("[~01:30] 2 cortes de audio (42 ms)");
+    // sin cortes, la lista queda igual que antes
+    expect(rec.buildTracklist(tracks)).toBe("01. [00:00] X - Uno");
+    expect(rec.buildCue("set.wav", "wav", tracks)).not.toContain("REM");
+  });
+
   it("FLAC del set completo y un archivo por tema", async () => {
     const sr = 44100;
     const wav = path.join(tmp, "set.wav");

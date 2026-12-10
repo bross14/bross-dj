@@ -50,22 +50,41 @@ function normalizeTracks(tracks, seconds) {
   return out.filter((t, i) => i === 0 || t.sec - out[i - 1].sec >= 1);
 }
 
-function buildTracklist(tracks) {
-  return tracks
-    .map((t, i) => `${String(i + 1).padStart(2, "0")}. [${mmss(t.sec)}] ${t.artist ? `${t.artist} - ${t.title}` : t.title}`)
-    .join("\r\n");
+/** Cortes de audio válidos y ordenados (segundos desde el inicio de la grabación). */
+function normalizeGlitches(glitches, seconds) {
+  if (!Array.isArray(glitches)) return [];
+  return glitches
+    .filter((g) => g && typeof g.sec === "number" && Number.isFinite(g.sec))
+    .slice(0, 500)
+    .map((g) => ({
+      sec: Math.max(0, Math.min(seconds, g.sec)),
+      ms: Number.isFinite(g.ms) ? Math.max(0, Math.round(g.ms)) : 0,
+      events: Number.isFinite(g.events) ? Math.max(1, Math.round(g.events)) : 1,
+    }))
+    .sort((a, b) => a.sec - b.sec);
 }
 
-function buildCue(fileName, format, tracks) {
+function buildTracklist(tracks, glitches = []) {
+  const list = tracks
+    .map((t, i) => `${String(i + 1).padStart(2, "0")}. [${mmss(t.sec)}] ${t.artist ? `${t.artist} - ${t.title}` : t.title}`)
+    .join("\r\n");
+  if (!glitches.length) return list;
+  // el momento es aproximado: Chromium informa los cortes cada ~1 s
+  const cuts = glitches.map((g) => `[~${mmss(g.sec)}] ${g.events > 1 ? `${g.events} cortes` : "corte"} de audio (${g.ms} ms)`);
+  return [list, "", "Cortes de audio durante la grabación:", ...cuts].join("\r\n");
+}
+
+function buildCue(fileName, format, tracks, glitches = []) {
   const q = (v) => String(v).replace(/"/g, "'");
   const type = format === "wav" || format === "flac" ? "WAVE" : "MP3";
   return [
     `PERFORMER "BROSS DJ"`,
     `TITLE "${q(fileName.replace(/\.[^.]+$/, ""))}"`,
+    // cortes de audio como comentario: los reproductores los ignoran
+    ...glitches.map((g) => `REM CORTE ${cueTime(g.sec)} ${g.ms}ms`),
     `FILE "${q(fileName)}" ${type}`,
     ...tracks.flatMap((t, i) => {
-      const frames = Math.floor((t.sec % 1) * 75);
-      const idx = `${String(Math.floor(t.sec / 60)).padStart(2, "0")}:${String(Math.floor(t.sec % 60)).padStart(2, "0")}:${String(frames).padStart(2, "0")}`;
+      const idx = cueTime(t.sec);
       return [
         `  TRACK ${String(i + 1).padStart(2, "0")} AUDIO`,
         `    TITLE "${q(t.title)}"`,
@@ -74,6 +93,12 @@ function buildCue(fileName, format, tracks) {
       ];
     }),
   ].join("\r\n");
+}
+
+/** mm:ss:ff de una hoja CUE (75 cuadros por segundo). */
+function cueTime(sec) {
+  const frames = Math.floor((sec % 1) * 75);
+  return `${String(Math.floor(sec / 60)).padStart(2, "0")}:${String(Math.floor(sec % 60)).padStart(2, "0")}:${String(frames).padStart(2, "0")}`;
 }
 
 /** Corre una conversión en un worker para no frenar la ventana. */
@@ -132,10 +157,11 @@ function registerRecorderIpc(ipcMain, app) {
     }
     const seconds = pcm ? r.bytes / (r.sampleRate * r.channels * 2) : Math.max(0, (Date.now() - r.startedAt) / 1000);
     const tracks = normalizeTracks(extra?.tracks, seconds);
+    const glitches = normalizeGlitches(extra?.glitches, seconds);
     const finalFile = `${r.base}.${r.format}`;
     const fileName = path.basename(finalFile);
-    await fs.promises.writeFile(`${r.base}.txt`, buildTracklist(tracks), "utf8");
-    await fs.promises.writeFile(`${r.base}.cue`, buildCue(fileName, r.format, tracks), "utf8");
+    await fs.promises.writeFile(`${r.base}.txt`, buildTracklist(tracks, glitches), "utf8");
+    await fs.promises.writeFile(`${r.base}.cue`, buildCue(fileName, r.format, tracks, glitches), "utf8");
 
     // cortes por tema (solo si hay más de uno)
     const splitDir = r.split && tracks.length > 1 ? r.base : null;
@@ -200,4 +226,4 @@ function registerRecorderIpc(ipcMain, app) {
   });
 }
 
-module.exports = { registerRecorderIpc, wavHeader, buildCue, buildTracklist, normalizeTracks, safeName, runJob };
+module.exports = { registerRecorderIpc, wavHeader, buildCue, buildTracklist, normalizeTracks, normalizeGlitches, safeName, runJob };

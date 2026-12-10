@@ -2752,6 +2752,29 @@ export class AudioEngine {
   currentTime(): number {
     return this.ctx.currentTime;
   }
+
+  /**
+   * Cortes de la salida de audio (underruns) del master y de auriculares,
+   * según AudioContext.playbackStats de Chromium. null si el equipo no lo
+   * informa. Chromium actualiza estos números como mucho una vez por segundo.
+   */
+  playbackCounters(): { master: PlaybackCounters | null; cue: PlaybackCounters | null } {
+    return { master: readPlaybackStats(this.ctx), cue: readPlaybackStats(this.cueCtx) };
+  }
+}
+
+/** Contadores acumulados de cortes de una salida de audio. */
+export interface PlaybackCounters {
+  /** cuántas veces la placa se quedó sin audio para reproducir */
+  underrunEvents: number;
+  /** segundos de silencio por esos cortes */
+  underrunDuration: number;
+}
+
+function readPlaybackStats(ctx: AudioContext): PlaybackCounters | null {
+  const s = (ctx as AudioContext & { playbackStats?: Partial<PlaybackCounters> }).playbackStats;
+  if (!s || typeof s.underrunEvents !== "number" || typeof s.underrunDuration !== "number") return null;
+  return { underrunEvents: s.underrunEvents, underrunDuration: s.underrunDuration };
 }
 
 /** Impulso sintético para el reverb: ruido estéreo con caída exponencial. */

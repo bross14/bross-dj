@@ -58,6 +58,8 @@ export interface BrossBridge {
   /** grabación del set (WAV en Música/BROSS DJ) */
   recStart?(opts: { sampleRate: number; channels: number; format: string; split: boolean }): Promise<{ path: string } | null>;
   recChunk?(chunk: Uint8Array): void;
+  /** modo evento: el proceso principal evita la suspensión y confirma antes de cerrar */
+  setEventMode?(on: boolean): void;
   /** video en vivo por RTMP (usa el ffmpeg instalado) */
   rtmpCheck?(): Promise<string | null>;
   rtmpStart?(opts: { url: string; key: string; kbps: number }): Promise<{ ok: boolean; error?: string; version?: string }>;
@@ -79,7 +81,11 @@ export interface BrossBridge {
   streamRequests?(): Promise<SongRequest[]>;
   onStreamStatus?(cb: (s: StreamStatus) => void): () => void;
   onStreamRequest?(cb: (r: SongRequest) => void): () => void;
-  recStop?(extra: { tracks: { sec: number; title: string; artist: string }[] }): Promise<{
+  recStop?(extra: {
+    tracks: { sec: number; title: string; artist: string }[];
+    /** cortes de audio del master durante la grabación (se marcan en la hoja .cue) */
+    glitches?: { sec: number; ms: number; events: number }[];
+  }): Promise<{
     path: string;
     seconds: number;
     warning: string | null;

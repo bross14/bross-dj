@@ -1,12 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { AudioEngine, DeckId } from "../engine/audio";
 import type { HistoryEntry } from "../library";
+import { glitchesForRecording, type AudioGlitch } from "../eventMode";
 import type { RecFormat, RecSource } from "../settings";
 
 interface Args {
   engine: AudioEngine;
   notify: (msg: string) => void;
   history: HistoryEntry[];
+  /** cortes de audio registrados (se marcan en la hoja .cue) */
+  glitchesRef: { readonly current: AudioGlitch[] };
   format: RecFormat;
   split: boolean;
   source: RecSource;
@@ -46,7 +49,7 @@ async function openSource(source: RecSource, inputId: string): Promise<MediaStre
 }
 
 /** Grabación del set (WAV, FLAC, MP3 u OGG) con lista de temas, hoja CUE y cortes por tema. */
-export function useRecording({ engine, notify, history, format, split, source, inputId, inputGain }: Args) {
+export function useRecording({ engine, notify, history, glitchesRef, format, split, source, inputId, inputGain }: Args) {
   const [rec, setRec] = useState<{ startedAt: number; path: string } | null>(null);
   const recTracks = useRef<{ at: number; title: string; artist: string }[]>([]);
 
@@ -80,12 +83,16 @@ export function useRecording({ engine, notify, history, format, split, source, i
         title: t.title,
         artist: t.artist,
       }));
-      const res = await bridge.recStop({ tracks }).catch(() => null);
+      const glitches = glitchesForRecording(glitchesRef.current, startedAt, Date.now());
+      const res = await bridge.recStop({ tracks, glitches }).catch(() => null);
+      const cuts = glitches.length
+        ? ` · ${glitches.length === 1 ? "1 corte de audio marcado" : `${glitches.length} cortes de audio marcados`} en la hoja .cue`
+        : "";
       if (!res) notify("No se pudo guardar la grabación");
       else if (res.warning) notify(`${res.warning}. Quedó en ${res.path}`);
       else
         notify(
-          `Grabación guardada (${mmss(res.seconds)}): ${res.path}${res.split ? ` · ${res.split.count} temas en su carpeta` : ""}`,
+          `Grabación guardada (${mmss(res.seconds)}): ${res.path}${res.split ? ` · ${res.split.count} temas en su carpeta` : ""}${cuts}`,
         );
       return;
     }
@@ -128,7 +135,7 @@ export function useRecording({ engine, notify, history, format, split, source, i
       .filter((s) => s.playing && s.trackId)
       .map((s) => ({ at: now, title: s.title, artist: s.artist }));
     setRec({ startedAt: now, path: started.path });
-  }, [engine, notify, rec, format, split, source, inputId, inputGain]);
+  }, [engine, notify, rec, format, split, source, inputId, inputGain, glitchesRef]);
 
   return { rec, toggleRec };
 }

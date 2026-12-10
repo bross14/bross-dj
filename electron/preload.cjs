@@ -49,6 +49,7 @@ contextBridge.exposeInMainWorld("bross", {
   recStart: (opts) => ipcRenderer.invoke("bross:rec-start", opts),
   recChunk: (chunk) => ipcRenderer.send("bross:rec-chunk", chunk),
   recStop: (extra) => ipcRenderer.invoke("bross:rec-stop", extra),
+  setEventMode: (on) => ipcRenderer.send("bross:event-mode", !!on),
   tcGenerate: (minutes) => ipcRenderer.invoke("bross:tc-generate", minutes),
   rtmpCheck: () => ipcRenderer.invoke("bross:rtmp-check"),
   rtmpStart: (opts) => ipcRenderer.invoke("bross:rtmp-start", opts),

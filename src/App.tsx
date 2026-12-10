@@ -24,6 +24,7 @@ import { useDrives } from "./hooks/useDrives";
 import { useSampler } from "./hooks/useSampler";
 import { useMidiController } from "./hooks/useMidiController";
 import { useRecording } from "./hooks/useRecording";
+import { useEventMode } from "./hooks/useEventMode";
 import { usePlayHistory } from "./hooks/usePlayHistory";
 import { useAutomix } from "./hooks/useAutomix";
 import { LibraryPanel } from "./components/LibraryPanel";
@@ -371,10 +372,12 @@ export default function App() {
     monitor: settings.audio.lineInMonitor,
   });
   const { streamStatus, requests, toggleStream, dismissRequest } = useStreaming({ engine, notify, history, prefs: streamPrefs });
+  const eventMode = useEventMode({ engine, notify, enabled: settings.audio.eventMode });
   const { rec, toggleRec } = useRecording({
     engine,
     notify,
     history,
+    glitchesRef: eventMode.glitchesRef,
     format: settings.audio.recFormat,
     split: settings.audio.recSplit,
     source: settings.audio.recSource,
@@ -1685,6 +1688,27 @@ export default function App() {
           }
           output={
             <>
+              <button
+                type="button"
+                className={`chip eventbtn${settings.audio.eventMode ? " on" : ""}${settings.audio.eventMode && eventMode.eventGlitches ? " warn" : ""}`}
+                aria-pressed={settings.audio.eventMode}
+                onClick={() => {
+                  const on = !settings.audio.eventMode;
+                  patchAudio({ eventMode: on });
+                  notify(
+                    on
+                      ? "Modo evento: aviso si el audio se corta, la PC no se suspende y cerrar la app pide confirmar"
+                      : "Modo evento apagado",
+                  );
+                }}
+                title={
+                  settings.audio.eventMode
+                    ? `Modo evento · ${eventMode.supported ? `${eventMode.eventGlitches} cortes de audio desde que se encendió` : "este equipo no informa los cortes de audio"} · clic para apagar`
+                    : "Modo evento: avisar si el audio se corta, no dejar que la PC se suspenda y confirmar antes de cerrar"
+                }
+              >
+                EVENTO <b>{settings.audio.eventMode ? (eventMode.eventGlitches ? `⚠ ${eventMode.eventGlitches}` : "ON") : "OFF"}</b>
+              </button>
               <button
                 type="button"
                 className={`chip livebtn${streamStatus.live ? " on" : ""}${streamStatus.error ? " warn" : ""}`}

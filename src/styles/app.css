@@ -4609,8 +4609,18 @@ button.ttab.yt.sel {
   color: var(--warning);
 }
 
-.chip.lineinbtn.on b {
+.chip.lineinbtn.on b,
+.chip.eventbtn.on b {
   color: var(--success);
+}
+
+/* modo evento con cortes de audio: se ve de lejos */
+.chip.eventbtn.warn {
+  border-color: var(--danger);
+}
+
+.chip.eventbtn.warn b {
+  color: var(--danger);
 }
 
 .screen-root {
