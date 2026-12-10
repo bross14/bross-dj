@@ -12,6 +12,7 @@ import AnalysisWorker from "./analysis.worker?worker&inline";
 import workletUrl from "./worklets/processors.ts?worker&url";
 import { ANALYSIS_VERSION, type TrackAnalysis } from "./analysis";
 import type { WorkerJob, WorkerResult } from "./analysis.worker";
+import { applyBpmRange, DEFAULT_BPM_RANGE, type BpmRange } from "../bpmRange";
 import { ANALYSIS_RATE, type BandPeaks, type WaveDetail } from "./waveform";
 import { readTags, type TrackTags } from "./tags";
 import { Int16Pcm, deckChannels, jobSamples, type TrackPcm } from "./pcm";
@@ -1137,6 +1138,8 @@ export class AudioEngine {
   /** Buffers de archivos importados a mano: no se pueden re-hidratar desde disco. */
   private pinned = new Set<string>();
   private meta = new Map<string, TrackAnalysis>();
+  /** rango de BPM preferido según el género (Ajustes → Audio) */
+  private bpmRangeFor: (genre: string | undefined) => BpmRange = () => DEFAULT_BPM_RANGE;
   /** onda calculada por el worker, por pista */
   private waves = new Map<string, { peaks: number[]; bands: BandPeaks; detail: WaveDetail | null }>();
   /** cuantización: cues y saltos caen en el beat */
@@ -1534,6 +1537,19 @@ export class AudioEngine {
     return this.ctx.sampleRate;
   }
 
+  /** Estado del contexto de audio para el diagnóstico. */
+  audioInfo(): Record<string, unknown> {
+    const c = this.ctx as AudioContext & { sinkId?: unknown };
+    return {
+      state: c.state,
+      sampleRate: c.sampleRate,
+      baseLatencyMs: Math.round((c.baseLatency ?? 0) * 10000) / 10,
+      outputLatencyMs: Math.round((c.outputLatency ?? 0) * 10000) / 10,
+      sinkId: typeof c.sinkId === "string" ? c.sinkId : null,
+      counters: this.playbackCounters(),
+    };
+  }
+
   /** CUE MIX: 0 = solo la previa (CUE), 1 = solo el master. */
   setCueMix(v: number) {
     const x = Math.max(0, Math.min(1, v));
@@ -1641,6 +1657,7 @@ export class AudioEngine {
   async analyzeData(
     trackId: string,
     data: ArrayBuffer,
+    genre?: string,
   ): Promise<{ duration: number; analysis: TrackAnalysis | null }> {
     let samples: Float32Array | null = null;
     if (isLongMp3(new Uint8Array(data))) {
@@ -1662,7 +1679,8 @@ export class AudioEngine {
       waveform: false,
       analyze: true,
     });
-    const analysis = res?.analysis ?? null;
+    const raw = res?.analysis ?? null;
+    const analysis = raw ? applyBpmRange(raw, this.bpmRangeFor(genre)) : null;
     if (analysis) this.meta.set(trackId, analysis);
     return { duration, analysis };
   }
@@ -1756,7 +1774,8 @@ export class AudioEngine {
       analyze: true,
     }).then((res) => {
       if (res?.peaks && res.bands) this.applyWave(track.id, res.peaks, res.bands, res.detail);
-      const analysis = res?.analysis ?? null;
+      const raw = res?.analysis ?? null;
+      const analysis = raw ? applyBpmRange(raw, this.bpmRangeFor(track.genre)) : null;
       if (analysis) {
         this.meta.set(track.id, analysis);
         for (const id of ["A", "B"] as DeckId[]) {
@@ -2751,6 +2770,11 @@ export class AudioEngine {
 
   currentTime(): number {
     return this.ctx.currentTime;
+  }
+
+  /** Rango de BPM preferido para los análisis nuevos (por género). */
+  setBpmRange(rangeFor: (genre: string | undefined) => BpmRange) {
+    this.bpmRangeFor = rangeFor;
   }
 
   /**

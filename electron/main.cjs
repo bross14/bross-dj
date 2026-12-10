@@ -10,6 +10,7 @@ const { registerRtmpIpc } = require("./rtmp.cjs");
 const { serveDist } = require("./serve.cjs");
 const { collectLegacyStorage, collectLoopbackStorage, registerMigrationIpc } = require("./migrate.cjs");
 const { registerSpotifyIpc } = require("./spotify.cjs");
+const { registerDiagnosticsIpc } = require("./diagnostics.cjs");
 
 // Una sola carpeta de datos (biblioteca, carpetas, ajustes) para la app
 // instalada ("BROSS DJ") y para `npm run app` ("bross-dj"): sin esto, la
@@ -48,6 +49,7 @@ app.whenReady().then(async () => {
   });
   registerRecorderIpc(ipcMain, app);
   registerTimecodeIpc(ipcMain, app);
+  registerDiagnosticsIpc(ipcMain, { app, dialog, BrowserWindow });
   const streaming = registerStreamIpc(ipcMain, BrowserWindow);
   const rtmp = registerRtmpIpc(ipcMain, BrowserWindow);
   app.on("before-quit", () => {

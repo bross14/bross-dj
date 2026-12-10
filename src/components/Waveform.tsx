@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { SECTION_COLORS, sectionsSummary, type Section } from "../sections";
 
 interface WaveformProps {
   peaks: number[];
@@ -16,6 +17,8 @@ interface WaveformProps {
   height?: number;
   /** mostrar los tiempos transcurrido/restante */
   showTimes?: boolean;
+  /** intro / break / outro estimados (franja abajo) */
+  sections?: Section[];
 }
 
 const HOT_COLORS = ["#ff4d6d", "#ff7a45", "#ffb020", "#ffe14d", "#5fd35a", "#2ee6a8", "#2ec5e6", "#3d7bff", "#8b5cf6", "#d24bff", "#ff4fd8", "#ff6f9c"];
@@ -60,6 +63,7 @@ export function Waveform({
   label,
   height,
   showTimes = true,
+  sections,
 }: WaveformProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const wrapRef = useRef<HTMLDivElement>(null);
@@ -147,6 +151,18 @@ export function Waveform({
       }
     }
 
+    // secciones: franja de color abajo (el cuerpo queda sin marcar)
+    if (sections?.length && !compact) {
+      const sh = Math.max(2, Math.round(h * 0.18));
+      for (const s of sections) {
+        if (s.kind === "body") continue;
+        const x1 = Math.round((s.start / duration) * width);
+        const x2 = Math.round((s.end / duration) * width);
+        ctx.fillStyle = SECTION_COLORS[s.kind];
+        ctx.fillRect(x1, h - sh, Math.max(1, x2 - x1 - 1), sh);
+      }
+    }
+
     // marcadores de hot cue
     if (cues && hasTrack && !compact) {
       cues.forEach((c, i) => {
@@ -179,7 +195,7 @@ export function Waveform({
       ctx.fillStyle = "rgba(255,255,255,.92)";
       ctx.fillRect(Math.max(0, Math.min(width - 2, px - 1)), 0, 2, h);
     }
-  }, [peaks, bands, position, duration, color, cues, cuePoint, loop, width, compact, height]);
+  }, [peaks, bands, position, duration, color, cues, cuePoint, loop, width, compact, height, sections]);
 
   return (
     <div
@@ -195,6 +211,7 @@ export function Waveform({
       aria-valuemin={0}
       aria-valuemax={Math.round(duration)}
       aria-valuenow={Math.round(position)}
+      title={sections?.length ? sectionsSummary(sections) || undefined : undefined}
     >
       <canvas ref={canvasRef} />
       {label ? <div className="tag">{label}</div> : null}

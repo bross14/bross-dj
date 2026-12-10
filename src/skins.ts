@@ -16,6 +16,7 @@ import { sanitizeMidiMap, type MidiMap } from "./midi";
 import type { MidiScript, UserPad } from "./userActions";
 import { tryParseScript } from "./actionScript";
 import { tryParseFilter } from "./filterDsl";
+import type { KeyDisplay } from "./keyDisplay";
 
 export interface Skin {
   type: "bross-skin";
@@ -178,6 +179,8 @@ export interface UiPrefs {
   skin: string;
   visual: Visual;
   mixPanel: MixPanel;
+  /** tonalidad en Camelot, musical o las dos */
+  keyDisplay: KeyDisplay;
 }
 
 export function loadUi(): UiPrefs {
@@ -188,9 +191,10 @@ export function loadUi(): UiPrefs {
       skin: typeof v.skin === "string" ? v.skin : BUILTIN_SKINS[0].name,
       visual: v.visual === "minimal" ? "minimal" : "clasica",
       mixPanel: v.mixPanel === "waves" ? "waves" : "fx",
+      keyDisplay: v.keyDisplay === "musical" || v.keyDisplay === "both" ? v.keyDisplay : "camelot",
     };
   } catch {
-    return { lang: "es", skin: BUILTIN_SKINS[0].name, visual: "clasica", mixPanel: "fx" };
+    return { lang: "es", skin: BUILTIN_SKINS[0].name, visual: "clasica", mixPanel: "fx", keyDisplay: "camelot" };
   }
 }
 

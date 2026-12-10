@@ -60,6 +60,8 @@ export interface BrossBridge {
   recChunk?(chunk: Uint8Array): void;
   /** modo evento: el proceso principal evita la suspensión y confirma antes de cerrar */
   setEventMode?(on: boolean): void;
+  /** guarda un .zip de diagnóstico; devuelve la ruta o null si se canceló */
+  exportDiagnostics?(report: unknown): Promise<string | null>;
   /** video en vivo por RTMP (usa el ffmpeg instalado) */
   rtmpCheck?(): Promise<string | null>;
   rtmpStart?(opts: { url: string; key: string; kbps: number }): Promise<{ ok: boolean; error?: string; version?: string }>;

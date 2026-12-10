@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { AudioEngine, DeckId } from "../engine/audio";
+import { SECTION_COLORS, SECTION_NAMES, sectionsFor } from "../sections";
 
 const HOT_COLORS = ["#ff4d6d", "#ff7a45", "#ffb020", "#ffe14d", "#5fd35a", "#2ee6a8", "#2ec5e6", "#3d7bff"];
 
@@ -173,6 +174,22 @@ export function ScrollWave({
             ctx.fillRect(x - 2, 0, 6, 2);
             ctx.fillRect(x - 2, h - 2, 6, 2);
           }
+        }
+      }
+
+      // secciones estimadas: franja abajo y nombre al empezar cada una
+      const secs = sectionsFor(detail, dur, grid);
+      if (secs.length) {
+        ctx.font = "600 9px system-ui, sans-serif";
+        ctx.textBaseline = "bottom";
+        for (const s of secs) {
+          if (s.kind === "body") continue;
+          const x1 = xAt(s.start);
+          const x2 = xAt(s.end);
+          if (x2 < 0 || x1 > w) continue;
+          ctx.fillStyle = SECTION_COLORS[s.kind];
+          ctx.fillRect(x1, h - 3, x2 - x1 - 1, 3);
+          ctx.fillText(SECTION_NAMES[s.kind].toUpperCase(), Math.max(2, x1 + 3), h - 4);
         }
       }
 

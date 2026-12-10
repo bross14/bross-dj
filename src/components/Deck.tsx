@@ -2,6 +2,7 @@ import { useState } from "react";
 import type { UserPad } from "../userActions";
 import type { StemGains } from "../engine/stems";
 import { Jog } from "./Jog";
+import { formatKey, type KeyDisplay } from "../keyDisplay";
 import { PitchBar, press } from "./controls";
 import { fmtTime, type DeckRuntime, type SampleSlot } from "../engine/audio";
 import { Pads } from "./Pads";
@@ -10,6 +11,8 @@ import { LoopBar } from "./LoopBar";
 import { img } from "../assets";
 
 interface DeckProps {
+  /** tonalidad en Camelot, musical o las dos (Ajustes → Interfaz) */
+  keyDisplay?: KeyDisplay;
   id: "A" | "B";
   runtime: DeckRuntime;
   /** título del tema que se está cargando (null si no hay carga en curso) */
@@ -116,6 +119,7 @@ export function Deck({
   onScratchMove,
   onScratchEnd,
   onBend,
+  keyDisplay = "camelot",
 }: DeckProps) {
   const [over, setOver] = useState(false);
   const rate = 1 + (pitch - 0.5) * (range / 50);
@@ -158,7 +162,7 @@ export function Deck({
                         : (runtime.keyName ?? "")
                     }
                   >
-                    {runtime.camelot}
+                    {formatKey(runtime.camelot, runtime.keyName, keyDisplay)}
                     {keyLock && runtime.keyShift !== 0 ? ` ${runtime.keyShift > 0 ? "+" : ""}${runtime.keyShift}` : ""}
                   </span>
                 ) : null}

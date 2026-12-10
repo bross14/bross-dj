@@ -7,6 +7,7 @@ import {
   type AudioPrefs,
   type ShortcutId,
 } from "../settings";
+import { BpmRangeRow } from "./BpmRangeRow";
 
 interface SettingsProps {
   audio: AudioPrefs;
@@ -26,6 +27,10 @@ interface SettingsProps {
   dvs?: ReactNode;
   /** pestaña con la que se abre */
   initialTab?: string;
+  /** aplica el rango de BPM a la biblioteca ya analizada */
+  onApplyBpmRange?: () => void;
+  /** guarda un .zip con datos para reportar un problema */
+  onExportDiagnostics?: () => void;
 }
 
 type Tab = "audio" | "shortcuts" | "midi" | "library" | "ui" | "streaming" | "dvs";
@@ -57,6 +62,8 @@ export function Settings({
   streaming,
   dvs,
   initialTab,
+  onApplyBpmRange,
+  onExportDiagnostics,
 }: SettingsProps) {
   const [tab, setTab] = useState<Tab>(() => (TABS.some((t) => t.id === initialTab) ? (initialTab as Tab) : "audio"));
   const [devices, setDevices] = useState<MediaDeviceInfo[]>([]);
@@ -435,6 +442,8 @@ export function Settings({
                 />
               </div>
 
+              <BpmRangeRow audio={audio} onAudioChange={onAudioChange} onApply={onApplyBpmRange} />
+
               <div className="settings-row">
                 <div className="settings-label">
                   <b>Dividir la grabación por tema</b>
@@ -532,6 +541,20 @@ export function Settings({
 
               {micError ? <p className="settings-error">{micError}</p> : null}
               {deviceError ? <p className="settings-error">{deviceError}</p> : null}
+              {onExportDiagnostics ? (
+                <div className="settings-row">
+                  <div className="settings-label">
+                    <b>Diagnóstico</b>
+                    <span>
+                      Guarda un .zip con la versión, el sistema, los ajustes de audio, los dispositivos y los errores
+                      recientes, para mandarlo si algo falla. No incluye tu música, tu biblioteca ni contraseñas.
+                    </span>
+                  </div>
+                  <button type="button" className="settings-btn" onClick={onExportDiagnostics}>
+                    EXPORTAR DIAGNÓSTICO
+                  </button>
+                </div>
+              ) : null}
               {!outputsSupported ? (
                 <p className="settings-note">
                   Este navegador no permite elegir salidas físicas por separado. En la app de escritorio

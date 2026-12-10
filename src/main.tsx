@@ -4,6 +4,9 @@ import App from "./App";
 import { Screen } from "./components/Screen";
 import "./styles/tokens.css";
 import "./styles/app.css";
+import { installErrorLog } from "./diagnostics";
+
+installErrorLog();
 
 // Ajustes de la versión anterior de la app (otro origen): se copian antes de
 // arrancar, sin pisar nada que ya exista en este origen.

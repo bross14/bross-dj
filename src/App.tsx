@@ -25,6 +25,7 @@ import { useSampler } from "./hooks/useSampler";
 import { useMidiController } from "./hooks/useMidiController";
 import { useRecording } from "./hooks/useRecording";
 import { useEventMode } from "./hooks/useEventMode";
+import { applyBpmRange, parseBpmRules, rangeFor } from "./bpmRange";
 import { usePlayHistory } from "./hooks/usePlayHistory";
 import { useAutomix } from "./hooks/useAutomix";
 import { LibraryPanel } from "./components/LibraryPanel";
@@ -36,6 +37,9 @@ import { InterfacePanel } from "./components/InterfacePanel";
 import { SILENT_METER, type MeterReading } from "./engine/meter";
 import { fitStage } from "./stageFit";
 import { StreamingPanel } from "./components/StreamingPanel";
+import { MemoPanel } from "./components/MemoPanel";
+import { sectionsFor } from "./sections";
+import { audioDevices, recentErrors, settingsSnapshot } from "./diagnostics";
 import { loadStreamPrefs, saveStreamPrefs, useStreaming } from "./hooks/useStreaming";
 import { useLineIn } from "./hooks/useLineIn";
 import { useKaraoke } from "./hooks/useKaraoke";
@@ -699,7 +703,7 @@ export default function App() {
             const data = await bridge.readFile(t.sourcePath);
             if (!data) throw new Error("sin datos");
             const buf = data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength) as ArrayBuffer;
-            const res = await engine.analyzeData(t.id, buf);
+            const res = await engine.analyzeData(t.id, buf, t.genre);
             if (!res.analysis) throw new Error("sin análisis");
             batch.set(t.id, { analysis: res.analysis, duration: t.duration || res.duration });
           } catch {
@@ -1319,6 +1323,27 @@ export default function App() {
     setSettings((prev) => ({ ...prev, audio: { ...prev.audio, ...patch } }));
   }, []);
 
+  // rango de BPM preferido (general y por género) para los análisis
+  const bpmRangeFor = useMemo(() => {
+    const { rules } = parseBpmRules(settings.audio.bpmRules);
+    const fallback = { min: settings.audio.bpmMin, max: settings.audio.bpmMax };
+    return (genre: string | undefined) => rangeFor(genre, rules, fallback);
+  }, [settings.audio.bpmMin, settings.audio.bpmMax, settings.audio.bpmRules]);
+  useEffect(() => engine.setBpmRange(bpmRangeFor), [engine, bpmRangeFor]);
+  const applyBpmRangeToLibrary = useCallback(() => {
+    let changed = 0;
+    const next = tracksRef.current.map((t) => {
+      if (!t.analysis) return t;
+      const analysis = applyBpmRange(t.analysis, bpmRangeFor(t.genre));
+      if (analysis === t.analysis) return t;
+      changed++;
+      engine.updateTrackData(t.id, { analysis });
+      return { ...t, analysis };
+    });
+    if (changed) setTracks(next);
+    notify(changed ? `BPM: ${changed} temas llevados al rango preferido` : "BPM: todos los temas ya estaban en el rango");
+  }, [bpmRangeFor, engine, notify]);
+
   const changeShortcuts = useCallback((shortcuts: Record<ShortcutId, string>) => {
     setSettings((prev) => ({ ...prev, shortcuts }));
   }, []);
@@ -1403,6 +1428,21 @@ export default function App() {
   const { dvsPrefs, dvsOn, dvsReading, toggleDvs, calibrateDvs, patchDvs } = useDvs({ engine, notify, rt });
   const video = useVideo({ engine, notify, rtRef, tracksRef, crossfadeRef, karaokeRef });
   const [panel, setPanel] = useState<"video" | "karaoke" | null>(null);
+  // panel fijo de pedidos y notas (queda abierto entre sesiones)
+  const [memoOpen, setMemoOpen] = useState(() => {
+    try {
+      return localStorage.getItem("bross.memo.open") === "1";
+    } catch {
+      return false;
+    }
+  });
+  useEffect(() => {
+    try {
+      localStorage.setItem("bross.memo.open", memoOpen ? "1" : "0");
+    } catch {
+      /* sin almacenamiento */
+    }
+  }, [memoOpen]);
   useEffect(() => video.setVideoActive(panel === "video"), [panel]);
 
   const karaokePosition = useCallback(() => engine.deckPosition("A"), [engine]);
@@ -1722,19 +1762,21 @@ export default function App() {
               >
                 LIVE <b>{streamStatus.live ? `● ${streamStatus.listeners}` : "OFF"}</b>
               </button>
-              {requests.length ? (
-                <button
-                  type="button"
-                  className="chip reqbtn on"
-                  onClick={() => {
-                    setSettingsTab("streaming");
-                    setSettingsOpen(true);
-                  }}
-                  title="Pedidos de temas de la red local"
-                >
-                  PEDIDOS <b>{requests.length}</b>
-                </button>
-              ) : null}
+              <button
+                type="button"
+                className={`chip reqbtn${memoOpen || requests.length ? " on" : ""}`}
+                aria-pressed={memoOpen}
+                onClick={() => setMemoOpen((v) => !v)}
+                title="Pedidos de la red local y notas del evento, en un panel fijo"
+              >
+                {requests.length ? (
+                  <>
+                    PEDIDOS <b>{requests.length}</b>
+                  </>
+                ) : (
+                  "NOTAS"
+                )}
+              </button>
             </>
           }
         />
@@ -1769,11 +1811,13 @@ export default function App() {
                 loop={rt.A.loopStart != null && rt.A.loopEnd != null ? { start: rt.A.loopStart, end: rt.A.loopEnd } : null}
                 onSeek={(s) => engine.seek("A", s)}
                 height={14}
+                sections={sectionsFor(engine.deckDetail("A"), rt.A.duration, engine.deckGrid("A"))}
                 showTimes={false}
               />
             </div>
             <Deck
               id="A"
+              keyDisplay={ui.keyDisplay}
               runtime={rt.A}
               loading={loadingDeck.A}
               pitch={synced.A ? rt.A.pitch : pitch.A}
@@ -1886,11 +1930,13 @@ export default function App() {
                 loop={rt.B.loopStart != null && rt.B.loopEnd != null ? { start: rt.B.loopStart, end: rt.B.loopEnd } : null}
                 onSeek={(s) => engine.seek("B", s)}
                 height={14}
+                sections={sectionsFor(engine.deckDetail("B"), rt.B.duration, engine.deckGrid("B"))}
                 showTimes={false}
               />
             </div>
             <Deck
               id="B"
+              keyDisplay={ui.keyDisplay}
               runtime={rt.B}
               loading={loadingDeck.B}
               pitch={synced.B ? rt.B.pitch : pitch.B}
@@ -1947,6 +1993,7 @@ export default function App() {
         </div>
 
         <Browser
+          keyDisplay={ui.keyDisplay}
           tracks={tracks}
           folders={folders}
           playlists={playlists}
@@ -2050,6 +2097,25 @@ export default function App() {
           }
           library={<LibraryPanel onPull={handleSyncPull} trackCount={tracks.length} />}
           initialTab={settingsTab}
+          onApplyBpmRange={applyBpmRangeToLibrary}
+          onExportDiagnostics={
+            window.bross?.exportDiagnostics
+              ? async () => {
+                  try {
+                    const file = await window.bross!.exportDiagnostics!({
+                      audio: engine.audioInfo(),
+                      devices: await audioDevices(),
+                      settings: settingsSnapshot(),
+                      glitches: eventMode.glitchesRef.current,
+                      errors: recentErrors(),
+                    });
+                    if (file) notify("Diagnóstico guardado en " + file);
+                  } catch (err) {
+                    notify("No se pudo guardar el diagnóstico: " + (err instanceof Error ? err.message : String(err)));
+                  }
+                }
+              : undefined
+          }
           dvs={
             <DvsPanel
               prefs={dvsPrefs}
@@ -2092,6 +2158,17 @@ export default function App() {
               onExport={handleExportAddon}
             />
           }
+        />
+      ) : null}
+      {memoOpen ? (
+        <MemoPanel
+          requests={requests}
+          onDismiss={dismissRequest}
+          onSearch={(text) => {
+            setQuery(text);
+            setSource({ kind: "all" });
+          }}
+          onClose={() => setMemoOpen(false)}
         />
       ) : null}
       {panel === "video" ? (

@@ -1,6 +1,7 @@
 import { memo, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { fmtTime, type LibraryTrack } from "../engine/audio";
 import { YouTubeDeck } from "./YouTubeDeck";
+import { formatKey, type KeyDisplay } from "../keyDisplay";
 import { SpotifySide, SpotifyTracks, useSpotify } from "./SpotifyPanel";
 import { evalFilter, tryParseFilter, type FilterTrack } from "../filterDsl";
 import type { TransitionOverride } from "../userActions";
@@ -29,6 +30,8 @@ export type BrowseSource =
   | { kind: "spotify" };
 
 interface BrowserProps {
+  /** tonalidad en Camelot, musical o las dos (Ajustes → Interfaz) */
+  keyDisplay?: KeyDisplay;
   tracks: LibraryTrack[];
   folders: LibraryFolder[];
   playlists: Playlist[];
@@ -216,7 +219,16 @@ function bpmOf(t: LibraryTrack | null): number | null {
   return t?.analysis?.bpm ?? t?.tagBpm ?? null;
 }
 
-function cellValue(col: ColId, r: Row): string {
+/** Duración larga: 1:05:09 o 12:30. */
+export function fmtLong(seconds: number): string {
+  const s = Math.max(0, Math.round(seconds));
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  const p = (n: number) => String(n).padStart(2, "0");
+  return h ? `${h}:${p(m)}:${p(s % 60)}` : `${m}:${p(s % 60)}`;
+}
+
+function cellValue(col: ColId, r: Row, keyDisplay: KeyDisplay = "camelot"): string {
   const t = r.track;
   switch (col) {
     case "title":
@@ -234,7 +246,8 @@ function cellValue(col: ColId, r: Row): string {
       return b ? b.toFixed(1) : t ? "…" : "";
     }
     case "key":
-      return t?.analysis?.camelot ?? t?.tagKey ?? (t ? "…" : "");
+      if (t?.analysis?.camelot) return formatKey(t.analysis.camelot, t.analysis.keyName, keyDisplay);
+      return t?.tagKey ?? (t ? "…" : "");
     case "length":
       return t?.duration ? fmtTime(t.duration) : "";
     case "played": {
@@ -280,9 +293,22 @@ function BrowserImpl(props: BrowserProps) {
     compatCamelot,
     compatBpm,
     compatDeck,
+    keyDisplay = "camelot",
   } = props;
   const fileInput = useRef<HTMLInputElement>(null);
   const dirInput = useRef<HTMLInputElement>(null);
+  // tiempo total de la sidelist (como el de la lista del automix)
+  const { sideSeconds, sideUnknown } = useMemo(() => {
+    const byId = new Map(tracks.map((t) => [t.id, t]));
+    let sideSeconds = 0;
+    let sideUnknown = 0;
+    for (const id of sidelist) {
+      const d = byId.get(id)?.duration ?? 0;
+      if (d > 0) sideSeconds += d;
+      else sideUnknown++;
+    }
+    return { sideSeconds, sideUnknown };
+  }, [tracks, sidelist]);
   const rowsRef = useRef<HTMLDivElement>(null);
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
   const [cols, setCols] = useState<ColId[]>(loadCols);
@@ -1173,6 +1199,14 @@ function BrowserImpl(props: BrowserProps) {
               </span>
             </div>
           ) : null}
+          {source.kind === "side" && sidelist.length ? (
+            <div className="analyzebar sidetotal" hidden={external}>
+              <span className="ab-text">
+                {sidelist.length === 1 ? "1 tema" : `${sidelist.length} temas`} · <b>{fmtLong(sideSeconds)}</b> en total
+                {sideUnknown ? ` (${sideUnknown} sin duración)` : ""}
+              </span>
+            </div>
+          ) : null}
           {folderPath || analyzing ? (
             <div className="analyzebar" hidden={external}>
               {analyzing ? (
@@ -1323,7 +1357,7 @@ function BrowserImpl(props: BrowserProps) {
                           style={{ flex: c.flex }}
                           title={c.id === "key" ? (t?.analysis?.keyName ?? "") : undefined}
                         >
-                          {cellValue(c.id, r)}
+                          {cellValue(c.id, r, keyDisplay)}
                         </div>
                       ))}
                       <div className="c act">

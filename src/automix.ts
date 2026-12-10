@@ -40,6 +40,31 @@ export function audibleBounds(detail: WaveDetail | null, duration: number, thres
   };
 }
 
+/**
+ * ¿El tema termina de golpe (sin fundido)? Se compara el volumen del último
+ * segundo audible con el del cuerpo del tema (de 25 a 5 s antes del final).
+ * Si el final sigue fuerte, hacerle un fundido suena mal: conviene dejarlo
+ * terminar y arrancar el siguiente justo ahí.
+ */
+export function hasHardEnd(detail: WaveDetail | null, bounds: Bounds, ratio = 0.5): boolean {
+  if (!detail || detail.low.length === 0) return false;
+  const n = detail.low.length;
+  const avg = (from: number, to: number) => {
+    const a = Math.max(0, Math.floor(from * detail.rate));
+    const b = Math.min(n, Math.ceil(to * detail.rate));
+    if (b - a < 1) return 0;
+    let sum = 0;
+    for (let i = a; i < b; i++) sum += Math.max(detail.low[i], detail.mid[i], detail.high[i]);
+    return sum / (b - a);
+  };
+  // hace falta cuerpo suficiente para comparar
+  if (bounds.end - bounds.start < 20) return false;
+  const body = avg(Math.max(bounds.start, bounds.end - 25), bounds.end - 5);
+  if (body <= 0) return false;
+  const tail = avg(bounds.end - 1.2, bounds.end - 0.2);
+  return tail >= body * ratio;
+}
+
 export interface MixOutInput {
   bounds: Bounds;
   bpm: number | null;

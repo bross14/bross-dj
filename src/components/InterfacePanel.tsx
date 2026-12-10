@@ -46,6 +46,22 @@ export function InterfacePanel({ ui, onUi, addons, onInstall, onRemove, onExport
         </select>
       </div>
 
+      <div className="settings-row">
+        <div className="settings-label">
+          <b>Tonalidad</b>
+          <span>Cómo se ve la tonalidad en los decks y el navegador. La musical usa la escritura habitual (B♭m, no A#m).</span>
+        </div>
+        <select
+          value={ui.keyDisplay}
+          onChange={(e) => onUi({ keyDisplay: e.target.value as UiPrefs["keyDisplay"] })}
+          aria-label="Cómo se muestra la tonalidad"
+        >
+          <option value="camelot">Camelot (8A)</option>
+          <option value="musical">Musical (Am)</option>
+          <option value="both">Las dos (8A · Am)</option>
+        </select>
+      </div>
+
       <div className="visual-block">
         <VisualPanel value={ui.visual} onChange={(visual) => onUi({ visual })} />
       </div>

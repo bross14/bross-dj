@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
-import { audibleBounds, chooseStyle, mixFrame, planMixIn, planMixOut, styleBeats, type MixStyle } from "../automix";
+import { audibleBounds, chooseStyle, hasHardEnd, mixFrame, planMixIn, planMixOut, styleBeats, type MixStyle } from "../automix";
 import type { AutomixStyle } from "../settings";
 import type { TransitionOverride } from "../userActions";
 import type { AudioEngine, DeckId, DeckRuntime, LibraryTrack } from "../engine/audio";
@@ -182,6 +182,8 @@ export function useAutomix({
     const mixOut = planMixOut({ bounds, bpm: cur.bpm, firstBeat: cur.firstBeat, beats, rate });
     if (cur.position < mixOut) return;
     if (!sidelistRef.current.length) return;
+    // final abrupto: el tema termina entero y el siguiente entra en el corte
+    const hardEnd = hasHardEnd(engine.deckDetail(playingDeck), bounds);
     const to: DeckId = playingDeck === "A" ? "B" : "A";
     st.busy = true;
     void (async () => {
@@ -198,9 +200,12 @@ export function useAutomix({
       const out = engine.deckState(playingDeck);
       const override = next.trackId ? transitionsRef.current[next.trackId] : undefined;
       const wanted: AutomixStyle = override?.style ?? automixStyle;
+      // una transición elegida a mano para este tema manda sobre el final abrupto
+      const hard = hardEnd && !override?.style;
       const keyOf = (id: string | null) => tracksRef.current.find((t) => t.id === id)?.analysis?.camelot ?? null;
-      const style: MixStyle =
-        wanted === "smart"
+      const style: MixStyle = hard
+        ? "cut"
+        : wanted === "smart"
           ? chooseStyle({
               fromBpm: out.bpm,
               toBpm: next.bpm,
@@ -211,14 +216,31 @@ export function useAutomix({
           : wanted;
       const mixBeats = override?.beats ? Math.min(override.beats, beats) : styleBeats(style, beats);
       const trackSeconds = cur.bpm ? (mixBeats * 60) / cur.bpm : Math.max(0, bounds.end - out.position);
-      const mixSeconds = Math.max(style === "cut" ? 0.5 : 2, Math.min(trackSeconds, bounds.end - out.position) / rate);
+      const mixSeconds = hard
+        ? 0.1
+        : Math.max(style === "cut" ? 0.5 : 2, Math.min(trackSeconds, bounds.end - out.position) / rate);
+      if (hard) {
+        // se espera al final audible del tema que suena
+        const cutAt = bounds.end - 0.05 * rate;
+        while (autoRef.current === st) {
+          const s = engine.deckState(playingDeck);
+          if (!s.playing || s.position >= cutAt) break;
+          await new Promise((r) => setTimeout(r, 15));
+        }
+        // el DJ apagó el automix o frenó el tema mientras tanto
+        if (autoRef.current !== st || !engine.deckState(playingDeck).playing) {
+          st.busy = false;
+          return;
+        }
+      }
       const f0 = mixFrame(style, 0);
       // entra en el primer compás con sonido, en tempo, con la EQ del estilo
       engine.seek(to, planMixIn(inBounds, next.bpm, next.firstBeat));
       handleChannel(to, "low", f0.toLow);
       handleChannel(to, "filter", f0.toFilter);
       engine.play(to);
-      if (next.bpm && engine.deckState(playingDeck).bpm) {
+      // tras un final abrupto el tema nuevo va en su propio tempo
+      if (!hard && next.bpm && engine.deckState(playingDeck).bpm) {
         const res = engine.sync(to);
         if (res?.applied) {
           engine.clearKeyShift(to);
@@ -238,7 +260,8 @@ export function useAutomix({
         applied: { fromLow: 0.5, toLow: f0.toLow, fromFilter: 0.5, toFilter: f0.toFilter, fromEcho: false },
         lastX: crossfadeRef.current,
       };
-      if (wanted === "smart" || override) notify("Automix: " + STYLE_NAMES[style] + (override ? " (elegida para este tema)" : ""));
+      if (hard) notify("Automix: el tema termina de golpe, entra el siguiente en el corte");
+      else if (wanted === "smart" || override) notify("Automix: " + STYLE_NAMES[style] + (override ? " (elegida para este tema)" : ""));
       st.busy = false;
     })();
   }, [automix, rt, engine, handleChannel, handleCrossfade, loadNextFromSide, notify, automixBeats, automixStyle, setEcho]);

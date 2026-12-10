@@ -2520,6 +2520,46 @@ button {
   border-color: var(--cue);
 }
 
+/* rango de BPM preferido */
+.bpm-range,
+.bpm-rules {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  width: min(300px, 46%);
+  color: var(--text-muted);
+  font-size: 11px;
+}
+
+.bpm-range input,
+.bpm-rules input {
+  min-width: 0;
+  height: 32px;
+  padding: 0 9px;
+  border: 1px solid #3b3b3b;
+  border-radius: 3px;
+  background: #121212;
+  color: #e8e8e8;
+  font-family: inherit;
+  font-size: 11px;
+  outline: none;
+}
+
+.bpm-range input {
+  width: 70px;
+}
+
+.bpm-rules {
+  flex-direction: column;
+  align-items: stretch;
+}
+
+.bpm-range input:focus-visible,
+.bpm-rules input:focus-visible {
+  border-color: var(--cue);
+}
+
 .settings-range {
   width: min(300px, 46%);
   flex: none;
@@ -5840,3 +5880,108 @@ button.ttab.yt.sel {
 
 /* deck seleccionado en el mezclador (SBX) */
 :root[data-skin="gold"] #st .sbxbtn.sel { --selc: var(--gold) !important; }
+
+/* ── pedidos y notas (panel fijo) ─────────────────────────────────── */
+.memo-panel {
+  position: fixed;
+  right: 12px;
+  bottom: 12px;
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 280px;
+  max-height: min(520px, 70vh);
+  padding: 8px 10px 10px;
+  border: 1px solid #3b3b3b;
+  border-radius: 5px;
+  background: rgba(18, 18, 18, 0.97);
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.6);
+  color: #d6d6d6;
+  font-size: 11px;
+}
+
+.memo-panel header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  letter-spacing: 0.6px;
+  font-size: 10px;
+}
+
+.memo-panel h4 {
+  margin: 4px 0 0;
+  color: #858585;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.4px;
+}
+
+.memo-panel button {
+  width: 24px;
+  height: 24px;
+  flex: none;
+  border: 1px solid #333;
+  border-radius: 3px;
+  background: #1d1d1d;
+  color: #bdbdbd;
+  cursor: pointer;
+}
+
+.memo-panel button:hover {
+  border-color: #5b5b5b;
+  color: #fff;
+}
+
+.memo-requests {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: 180px;
+  overflow-y: auto;
+}
+
+.memo-req {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.memo-req span {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.memo-req b,
+.memo-req em {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.memo-req em {
+  color: #858585;
+  font-size: 10px;
+  font-style: normal;
+}
+
+.memo-panel textarea {
+  flex: 1;
+  min-height: 120px;
+  padding: 7px 8px;
+  border: 1px solid #3b3b3b;
+  border-radius: 3px;
+  background: #0d0d0d;
+  color: #e8e8e8;
+  font-family: inherit;
+  font-size: 11px;
+  line-height: 1.5;
+  resize: vertical;
+  outline: none;
+}
+
+.memo-panel textarea:focus-visible {
+  border-color: var(--cue);
+}

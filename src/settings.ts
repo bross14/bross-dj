@@ -1,5 +1,6 @@
 // Ajustes generales de BROSS DJ: dispositivos de audio y atajos de teclado.
 // Todo se guarda en localStorage para que sobreviva al reinicio de la app.
+import { validRange } from "./bpmRange";
 
 export interface AudioPrefs {
   /** id del dispositivo de entrada (micrófono / línea) */
@@ -34,6 +35,11 @@ export interface AudioPrefs {
   lineInMonitor: boolean;
   /** modo evento: avisar cortes de audio, no suspender la PC y confirmar al cerrar */
   eventMode: boolean;
+  /** rango de BPM preferido: el análisis dobla o divide hasta entrar */
+  bpmMin: number;
+  bpmMax: number;
+  /** rangos por género: "salsa 80-110; dnb 160-180" */
+  bpmRules: string;
 }
 
 export type RecFormat = "wav" | "flac" | "mp3" | "ogg";
@@ -129,6 +135,9 @@ const DEFAULT_AUDIO: AudioPrefs = {
   recInputGain: 1,
   lineInMonitor: false,
   eventMode: false,
+  bpmMin: 70,
+  bpmMax: 180,
+  bpmRules: "",
 };
 
 const STORAGE_KEY = "bross.settings.v1";
@@ -165,6 +174,11 @@ export function loadSettings(): AppSettings {
     audio.recSplit = !!audio.recSplit;
     audio.lineInMonitor = !!audio.lineInMonitor;
     audio.eventMode = !!audio.eventMode;
+    if (!validRange({ min: audio.bpmMin, max: audio.bpmMax })) {
+      audio.bpmMin = DEFAULT_AUDIO.bpmMin;
+      audio.bpmMax = DEFAULT_AUDIO.bpmMax;
+    }
+    if (typeof audio.bpmRules !== "string") audio.bpmRules = "";
     if (!Number.isFinite(audio.recInputGain)) audio.recInputGain = 1;
     audio.recInputGain = Math.max(0, Math.min(2, audio.recInputGain));
     for (const id of Object.keys(DEFAULT_SHORTCUTS) as ShortcutId[]) {
